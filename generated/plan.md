@@ -293,13 +293,29 @@ uiux Settings 화면에는 RPi 연결 상태(IP, 마지막 통신, 버전)만 �
 Orchestrator/사용자 결정이 필요하며, 임의로 하나를 확정하지 않는다. 함께 미결인 사항:
 RPi 결과 전송이 반복 실패해 `scan_jobs`가 `RUNNING`에 멈춰 있을 때의 타임아웃 임계값.
 
-### 8-3. UNRESOLVED — 8개 Risk Category 가중치·Threshold 수치
+### 8-3. (해결됨 — draft-v1 승인) 8개 Risk Category 가중치·Threshold 수치
 
-`analysis.md`는 "확정된 scoring rule을 따르고 임의로 새로 만들지 않는다"고 명시하지만,
-`CLAUDE.md`/`AGENTS.md`/원본 명세(부재) 어디에도 항목별 가중치나 `risk_level` cutoff의
-실제 수치가 없다. `risk_score` 최대값 `9.60`과 CVSS 4.0 기준만 확정되어 있다. analysis
-Agent가 최초 구현 시 `scoring_rules.py`에 초안 수치를 만들고 그 근거를 문서화한 뒤
-Orchestrator 승인을 받는 절차로 진행할 것을 권고하며, Planner가 임의로 수치를 만들지 않는다.
+analysis 단계에서 `scoring_rules.py`에 초안(`scoring_rule_version="draft-v1"`)을 만들고
+실제 라즈베리파이 스캔 데이터로 검증한 뒤 다음 표로 Orchestrator에 보고했고, 이하 내용대로
+**승인**한다(가중치 합계 9.60 확인, 근거 타당함).
+
+| # | 항목 | 가중치 | 근거 |
+|---|---|---|---|
+| 1 | 안전한 통신 프로토콜 | 1.20 | 평문 통신은 자격증명 포함 전체 트래픽 노출 |
+| 2 | 불필요한 서비스 포트 | 1.00 | 공격 표면 확대(간접적) |
+| 3 | 취약한 인증정보 | 1.60 | 실제 IoT 침해의 가장 흔한 경로 |
+| 4 | TLS 버전 | 0.80 | 1/5번과 "HTTPS 미사용" 근본원인 공유(plan.md 5-2) — 중복 반영 방지로 낮춤 |
+| 5 | 인증서 유효성/신뢰성 | 0.80 | 위와 동일 |
+| 6 | CVE/CVSS | 2.00 | 실증된 취약점, 가장 높은 가중치 |
+| 7 | 소프트웨어 업데이트 | 1.20 | 미공개 취약점의 선행 지표 |
+| 8 | EOL | 1.00 | 7번과 상관관계, 약간 낮춤 |
+
+`risk_level` cutoff: LOW <2.40, MEDIUM <4.80, HIGH <7.20, CRITICAL ≥7.20 (9.60의
+25/50/75%). 추가 안전장치: item6 raw=1이면 CRITICAL로 최저 고정, item3 raw=1 +
+CONFIRMED면 HIGH로 최저 고정 — 가중평균만으로는 단일 심각 발견이 희석될 수 있어서다.
+
+이 값들은 "draft-v1"로 향후 재조정 가능하며, 재계산 시 `scoring_rule_version`을 올리고
+과거 값은 보존한다(`data.md` 스키마가 이미 이를 지원). 실사용 데이터가 쌓이면 재검토한다.
 
 ### 8-4. UNRESOLVED — 능동 인증 Probe(Active Auth Probe) allowlist의 실제 목록
 
