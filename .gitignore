@@ -11,3 +11,4 @@ build/
 checkpoints/*.tmp
 *.log
 uiux/
+backups/
