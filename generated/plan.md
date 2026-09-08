@@ -357,5 +357,23 @@ Secret 이름을 쓰도록 Orchestrator가 진행하면서 등록한다. 실제 
 | `JWT_SECRET` | 세션 토큰 서명 | backend_api |
 | `JWT_EXPIRE_MINUTES` / `JWT_REMEMBER_EXPIRE_MINUTES` | 토큰 만료(일반/remember_me) | backend_api |
 | `FASTAPI_BASE_URL` | RPi가 결과를 보낼 Backend 주소(하드코딩 금지) | rpi_scanner |
+| `RPI_AGENT_SCHEME` | Backend→RPi 호출 시 URL 스킴(기본 `http`, 내부망 전용) | backend_api |
+| `RPI_AGENT_PORT` | Backend→RPi 호출 포트(`rpi_agent_status.ip_address`와 조합해 RPi Base URL 구성, 기본 `8088`) | backend_api |
+| `RPI_HTTP_TIMEOUT_SECONDS` | Backend→RPi 트리거 호출 타임아웃(초, 기본 `5`) — 스캔 자체가 아니라 트리거 요청/ack만의 타임아웃 | backend_api |
+| `SCAN_RUNNING_TIMEOUT_MINUTES` | `RUNNING` 상태가 이 시간(분, 기본 `15`)을 넘기면 조회 시점에 지연 평가로 `FAILED` 전이(Orchestrator 결정, plan.md 8-2) | backend_api |
+| `CORS_ALLOWED_ORIGINS` | Frontend Origin 허용 목록(쉼표 구분, 기본 `*`) | backend_api |
 
 이후 Phase(chatbot의 LLM API Key 등)에서 추가되는 변수도 이 표에 계속 등록한다.
+
+### 9-1. (backend_api 추가) 8-2 UNRESOLVED 중 "RUNNING 타임아웃" 부분 처리 방침
+
+Orchestrator 결정: `SCAN_RUNNING_TIMEOUT_MINUTES`(기본 15분)를 넘겨 `RUNNING`에
+머무른 `scan_jobs`는 별도 백그라운드 스케줄러 없이, `GET /api/scans/{scan_id}`
+및 `GET /api/homes/{home_id}/scans` 조회 시점에 지연 평가(lazy check)로
+`FAILED` 전이한다(`generated/api/routers/scan.py::_apply_running_timeout_if_needed`).
+프론트가 스캔 상태를 폴링하는 경로가 곧 이 관찰 경로이므로 "무기한 RUNNING
+방치 방지"라는 8-2의 목적을 별도 프로세스 없이 달성한다. 8-2의 나머지
+절반(Home 최초 네트워크 등록 흐름 (a)/(b))은 여전히 UNRESOLVED로 남아있으며,
+이번 구현은 Orchestrator 결정에 따라 `rpi_agent_status.ip_address`를 최초
+연결 시 채택하는 (b) 방식을 전제로 `target_scope`를 자동 유도했다(8-1 결정과
+동일선상, backend_api.md 11번 섹션 구현).
