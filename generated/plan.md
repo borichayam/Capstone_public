@@ -342,3 +342,20 @@ frontend는 uiux를 재설계하지 않는 원칙 안에서, 기존 Settings 카
 리포지토리 레이아웃(CLAUDE.md 0번 섹션)에 정의되지 않은 빈 디렉터리가 최상위에 존재한다.
 `.claude/agents/`와 혼동 소지가 있어 Orchestrator에 정리 필요 여부만 보고한다(Planner가
 임의 삭제하지 않음).
+
+---
+
+## 9. 환경변수 레지스트리 (Orchestrator가 각 Phase 진행에 따라 갱신)
+
+planner 산출물에는 없었으나(data Agent가 8-6 관련으로 지적), 여러 Agent가 겹치지 않게
+Secret 이름을 쓰도록 Orchestrator가 진행하면서 등록한다. 실제 값은 여기 적지 않는다.
+
+| 변수 | 용도 | 소유/사용 Agent |
+|---|---|---|
+| `BACKUP_ENCRYPTION_KEY` | 암호화 백업(Fernet) 키 | data |
+| `RPI_INTERNAL_TOKEN` | RPi→Backend 내부 API 인증 | backend_api, rpi_scanner |
+| `JWT_SECRET` | 세션 토큰 서명 | backend_api |
+| `JWT_EXPIRE_MINUTES` / `JWT_REMEMBER_EXPIRE_MINUTES` | 토큰 만료(일반/remember_me) | backend_api |
+| `FASTAPI_BASE_URL` | RPi가 결과를 보낼 Backend 주소(하드코딩 금지) | rpi_scanner |
+
+이후 Phase(chatbot의 LLM API Key 등)에서 추가되는 변수도 이 표에 계속 등록한다.
