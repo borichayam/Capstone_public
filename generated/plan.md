@@ -1,0 +1,344 @@
+# SafeHome — plan.md (Planner 산출물)
+
+작성 Agent: planner
+근거 문서: `CLAUDE.md`, `AGENTS.md`, `.claude/agents/*.md`(12개), `uiux/app/page.tsx` 등 uiux 전체
+`SafeHome_기능명세표_원본.md`는 저장소 어디에도 존재하지 않는다 — 자세한 내용과 대체 근거는
+`generated/spec_mapping.md` 참고.
+
+이 문서와 `.claude/agents/{agent}.md`가 충돌하면 `.claude/agents/{agent}.md`가 이미 각
+Agent의 상세 구현(예: `data.md`의 스키마, `analysis.md`의 8항목 정의)까지 확정해 둔 상태이므로,
+이 plan.md는 그걸 다시 재정의하지 않고 **구조 요약과, 여러 Agent에 걸친 조율이 필요한 부분**만
+다룬다. 상세 필드/알고리즘은 각 Agent 파일이 우선한다.
+
+---
+
+## 0. 기존 구현 분류 (KEEP / MODIFY / ADD / REMOVE)
+
+`generated/`는 착수 시점에 존재하지 않았다(그린필드 확인 완료 — `ls generated` 실패).
+따라서 **애플리케이션 코드는 전부 ADD**다. 코드가 아닌 기존 산출물은 다음과 같이 분류한다.
+
+| 대상 | 분류 | 근거 |
+|---|---|---|
+| `CLAUDE.md`, `AGENTS.md` | KEEP | 이미 전체 구조·경계·Gate를 확정한 최상위 계약. Planner가 재정의하지 않음 |
+| `.claude/agents/*.md` (12개) | KEEP | 각 Agent의 산출물·금지사항까지 이미 상세 확정됨(특히 `data.md`의 schema.sql, `analysis.md`의 8항목·Confidence, `rpi_scanner.md`의 스캔 파이프라인·인증 정책, `guide.md`의 Generic Guide 규칙, `chatbot.md`의 Context 격리, `backend_api.md`의 display_score 변환식, `frontend.md`의 uiux 우선순위) |
+| `uiux/app/page.tsx` 및 `uiux/app/*.css` | KEEP | 단일 파일 React 목업이지만 로그인, Dashboard, Scan, Devices, DeviceDetail, Vulnerabilities(Risk List/Detail), Guides, DeviceGuide, ActionPlan, Settings, Chat까지 CLAUDE.md 전체 흐름과 정확히 대응하는 화면이 이미 존재함. frontend는 이 구조를 재설계하지 않고 이식한다 |
+| `SafeHome_기능명세표_원본.md` | 없음(REMOVE 대상 아님, 애초에 부재) | `spec_mapping.md`에 gap으로 기록. 다른 Agent 파일들이 `GUIDE-03`/`SCAN-02`/`DEV-02`/`DEV-03`/`GUIDE-08`/`CHAT-10` 같은 ID를 인용하는 것으로 보아 과거 존재했을 가능성이 있으나 현재 접근 불가 |
+| 최상위 `agents/` 빈 디렉터리 | 무관 | `.claude/agents/`와 별개의 빈 폴더. 리포지토리 레이아웃(0번 섹션)에 없는 디렉터리이므로 이후 정리 필요 여부만 Orchestrator에 보고, Planner가 임의 삭제하지 않음 |
+
+기존 구현과 요구사항 사이의 충돌은 발견되지 않았다. 다만 uiux 목업과 도메인 모델 사이에
+몇 가지 **아직 화면화되지 않은 요구사항**이 있어 8번 섹션에 기록한다(예: 능동 Probe 동의 토글).
+
+---
+
+## 1. 시스템 구조
+
+```text
+Frontend → Backend API → RPi Scanner (별도 호스트)
+                         ↓
+                      Analysis
+                         ↓
+                        Data
+
+Analysis → Guide
+Analysis → Chatbot
+```
+
+### Agent 경계 (요약 — 상세는 각 `.claude/agents/*.md`)
+
+| Agent | 관측/판단/표현 | 소유 디렉터리 |
+|---|---|---|
+| rpi_scanner | 관측만. CVE·위험도·가이드·LLM 없음 | `generated/scanner/` |
+| analysis | 판단. CPE/CVE 매칭, 8항목 채점, SecurityIssue, risk_score/level/confidence | `generated/analyzer/` |
+| guide | 해결책 제시(규칙 기반, LLM 미사용) | `generated/guide/` |
+| chatbot | 설명(LLM, SSE). 재계산/재판정/스캔실행/Action완료 없음 | `generated/chatbot/` |
+| data | 상태 저장(Domain/DB/암호화 백업) | `generated/shared/` |
+| backend_api | 권한/연결/상태 전이(REST, DTO) | `generated/api/` |
+| frontend | 표현(uiux 이식) | `generated/frontend/` |
+
+---
+
+## 2. 디렉터리 구조
+
+```text
+generated/
+├── plan.md, acceptance_criteria.md, spec_mapping.md   (planner)
+├── review_report.md                                    (reviewer)
+├── test_results.txt                                    (tester)
+├── shared/       # data       — models.py, db.py, schema.sql, backup.py
+├── api/          # backend_api — main.py, schemas.py, dependencies.py, errors.py, openapi.json, routers/
+├── scanner/      # rpi_scanner — agent_server.py, scanner.py, requirements.txt (RPi에 배포)
+├── analyzer/     # analysis   — vuln_analyzer.py, vendor_lookup.py, cve_matcher.py, risk_scoring.py, scoring_rules.py
+├── guide/        # guide      — action_plan.py, action_rules.py, device_type_guide.py
+├── chatbot/      # chatbot    — chatbot.py, prompts.py, sse_utils.py
+├── frontend/     # frontend   — uiux 이식 결과(실행 대상)
+└── tests/        # tester
+```
+
+`uiux/`는 `generated/` 바깥에 있고 실행 대상이 아니다(`frontend`의 시각적 기준일 뿐).
+`.gitignore`에 `uiux/` 자체가 등록되어 있어(별도 nested git repo) `github_backup`이 이를
+push하지 않는 것이 이미 구조적으로 보장된다.
+
+---
+
+## 3. Domain / Database
+
+핵심 구분(반드시 유지):
+
+```text
+RiskItemResult ≠ SecurityIssue   (8항목 채점값 vs 사용자가 풀어야 할 개별 문제)
+StepProgress   ≠ IssueResolution (자가보고 vs 재검사로 검증된 해결)
+```
+
+전체 스키마와 dataclass 정의는 `data.md`가 이미 확정했다(`models.py`/`schema.sql` 골격 포함).
+Planner는 이를 재정의하지 않고, 테이블 단위 목적/관계/제약만 요약한다.
+
+| 테이블 | 목적 | 주요 관계 | 주요 제약 |
+|---|---|---|---|
+| `users` | 계정 | `homes.owner_user_id` 등 다수 FK 대상 | `email` UNIQUE, `deleted_at`로 soft delete |
+| `password_reset_tokens` | 비밀번호 재설정 토큰 | → `users` | 토큰은 추측 불가능한 난수, `used` 플래그 |
+| `notification_settings` | 사용자별 알림 on/off | 1:1 `users` | PK = `user_id` |
+| `homes` | 검사 대상 네트워크 단위 | → `users`(owner) | `active_probing_consent`로 능동 Probe 동의 스냅샷 원본 보관 |
+| `devices` | 발견/등록된 기기 | → `homes` | `vendor`/`model`/`firmware_version`은 analysis 확정값만; `mac` nullable |
+| `scan_jobs` | 스캔 1회 실행 단위 | → `homes`, `users`(requested_by) | `status`(lifecycle) ≠ `stage`(진행표시, 5-2 참고); `consent_snapshot`으로 요청 시점 동의 고정 |
+| `scan_results` | 기기별 원시 관측값(JSON) | → `scan_jobs`, `devices` | `raw_deviceinfo`는 `DeviceInfo` JSON 직렬화 |
+| `cve_cache` | NVD 조회 캐시 | CPE 키워드 기준 | `expires_at`로 TTL 관리 |
+| `mac_oui_cache` | MAC OUI→벤더 캐시 | MAC 접두 6자리 PK | 조회 실패 시 NULL 허용 |
+| `risk_items` | 8항목 채점 결과(RiskItemResult) | → `scan_results` | `item_number` 1~8, `scoring_rule_version` 보존 |
+| `risk_assessments` | risk_score/level 확정값 | → `devices`, `scan_results` | `risk_calculation_version` 보존 |
+| `security_issues` | 개별 발견 문제(SecurityIssue) | → `devices`, `scan_results` | 사람이 읽는 PK(예: `CONFIG-0021`), `status` open/resolved |
+| `action_steps` | Guide가 만든 조치 단계 | → `security_issues` | `priority` required/recommended |
+| `step_progress` | 사용자 자가보고 | → `action_steps`, `users` | `(step_id, user_id)` UNIQUE — upsert 대상, 게이트 없음 |
+| `issue_resolutions` | 재검사로 검증된 해결 | → `security_issues`, `scan_results`(검증 스캔) | `resolved`는 analysis만 기록, StepProgress로 대체 불가 |
+| `notifications` | 사용자 알림 | → `users`, `homes` | `type` enum, `is_read` |
+| `rpi_agent_status` | RPi 연결 상태 캐시 | 1:1 `homes` | backend_api가 `/health` 폴링으로 갱신 |
+| `audit_log` | 민감 변경 감사 기록 | → `users`(nullable) | 계정탈퇴/토큰회전/스코어 규칙 변경 등 |
+
+실제 Domain Model(`models.py`)과 DB 구현(`schema.sql`, `db.py`, `backup.py`)은 `data` Agent
+소유이며, 위 표와 어긋나면 `data.md`가 우선한다(더 상세하므로).
+
+---
+
+## 4. API 계약 (기능적 계약만 — DTO 세부 필드는 backend_api가 확정)
+
+| Method | Path | Purpose | 주요 Request | 주요 Response | Auth / Ownership |
+|---|---|---|---|---|---|
+| POST | `/api/auth/signup` | 회원가입 | email, password, name | user 요약 | 없음(공개) |
+| POST | `/api/auth/login` | 로그인, `remember_me` 분기 | email, password, remember_me | access token | 없음(공개) |
+| POST | `/api/auth/logout` | 로그아웃/세션 무효화 | - | 204 | 인증 필요 |
+| POST | `/api/auth/password-reset/request` | 재설정 토큰 발급 | email | 202 (존재 여부 노출 안 함) | 없음(공개) |
+| POST | `/api/auth/password-reset/confirm` | 재설정 완료 | token, new_password | 204 | 없음(토큰이 곧 인증) |
+| GET/PATCH | `/api/users/me` | 내 정보 조회/수정 | (수정 시) name 등 | user 상세 | 인증 필요, 본인만 |
+| DELETE | `/api/users/me` | 회원 탈퇴(soft delete) | - | 204 | 인증 필요, 본인만 |
+| GET/PATCH | `/api/users/me/notification-settings` | 알림 설정 | on/off 필드 | 설정 값 | 인증 필요, 본인만 |
+| GET/POST | `/api/homes` | 내 Home 목록/생성 | (생성 시) name | Home 목록/단건 | 인증 필요, 소유자만 |
+| PATCH | `/api/homes/{home_id}` | Home 설정 변경(예: `active_probing_consent`) | 변경 필드 | Home 상세 | 인증+ownership |
+| GET/POST | `/api/homes/{home_id}/devices` | 기기 목록 조회 / 수동 등록 | (등록 시) ip 등 | Device 목록/단건 | 인증+ownership |
+| GET/PATCH | `/api/devices/{device_id}` | 기기 상세 조회 / `display_name` 등 수정 | 수정 필드 | Device 상세 | 인증+ownership(→home) |
+| POST | `/api/homes/{home_id}/scans` | 스캔 시작(트리거) | (target_scope는 Backend가 Home/RPi 등록 서브넷 기준 자동 결정 — 8-1 참고) | scan_id, status=QUEUED | 인증+ownership |
+| GET | `/api/scans/{scan_id}` | 스캔 상태/단계 조회 | - | status, stage, error | 인증+ownership |
+| GET | `/api/homes/{home_id}/scans` | 스캔 이력 | - | scan 목록 | 인증+ownership |
+| POST | `/api/rpi/scan-progress` | RPi→Backend 진행 보고(내부) | scan_id, stage | 202 | `RPI_INTERNAL_TOKEN` |
+| POST | `/api/rpi/scan` | RPi→Backend 최종 결과(내부) | `RpiDeviceResult[]` | 202 | `RPI_INTERNAL_TOKEN` |
+| GET | `/api/homes/{home_id}/agent-status` | RPi Agent 연결 상태 표시 | - | ip, last_heartbeat_at, version | 인증+ownership |
+| GET | `/api/homes/{home_id}/security-issues` | Risk List | 필터(심각도 등) | SecurityIssue 목록(표시용 변환 포함) | 인증+ownership |
+| GET | `/api/security-issues/{issue_id}` | Risk Detail | - | 근거/기술정보/예상 개선효과 | 인증+ownership(→device→home) |
+| GET | `/api/devices/{device_id}/risk-items` | 8항목 채점 상세(선택) | - | RiskItemResult 8개 | 인증+ownership |
+| GET | `/api/security-issues/{issue_id}/guide` | Guide/Action Plan 조회 | - | ActionStep 목록 | 인증+ownership |
+| POST | `/api/action-steps/{step_id}/progress` | 완료 표시(StepProgress) | completed: bool | StepProgress | 인증+ownership |
+| GET | `/api/security-issues/{issue_id}/resolution` | IssueResolution 조회 | - | resolved, verified_scan_result_id | 인증+ownership |
+| POST | `/api/chatbot/messages` | 챗봇 질의(SSE 응답) | message, device_id?/issue_id?/step_id? | `text/event-stream` | 인증+ownership(각 id) |
+| DELETE | `/api/chatbot/context` | 대화 삭제(CHAT-10) | scope(device_id 등) | 204 | 인증(세션 메모리만 삭제) |
+| GET | `/api/notifications` | 알림 목록 | - | notification 목록 | 인증 필요, 본인만 |
+| PATCH | `/api/notifications/{id}` | 읽음 처리 | is_read | notification | 인증 필요, 본인만 |
+
+Ownership 검증 체인은 항상 `User → Home → Device → SecurityIssue/ActionStep/ScanResult`
+순서로 서버 측에서 확인한다(`backend_api.md` 5번 섹션과 동일).
+
+### Source of Truth
+
+```text
+Domain Model  → generated/shared/models.py
+HTTP DTO      → generated/api/schemas.py
+OpenAPI       → Backend Routes + schemas.py → generated/api/openapi.json
+```
+
+이 두 파일을 변경할 때는 CLAUDE.md 5번 섹션의 4단계 절차(영향 Agent 명시 → Orchestrator
+승인 → 계약 갱신 → 영향받는 모든 Agent 동시 반영)를 반드시 따른다.
+
+---
+
+## 5. 핵심 시스템 흐름
+
+### 5-1. Scan
+
+```text
+Frontend → Backend(스캔 시작) → RPi(POST /scan, 202 즉시 응답)
+→ RPi 백그라운드 탐색 → Backend(POST /api/rpi/scan-progress ×3, POST /api/rpi/scan 최종)
+→ Backend → analysis 호출 → data 저장(risk_items+risk_assessments+security_issues, 단일 트랜잭션)
+→ Backend status=COMPLETED
+```
+
+`target_scope`는 사용자가 매 스캔마다 입력하지 않는다(uiux `ScanPage`에 입력 필드가 없음) —
+Backend가 Home에 등록된 RPi의 IoT 서브넷(예: `rpi_agent_status`/Home 설정에 저장된 값)을
+기준으로 자동 결정하고, `rpi_scanner.md` 3번 섹션의 3중 검증(CIDR 형식 → 실제 연결된
+서브넷 포함 여부 → 과도한 prefix 거부)은 RPi 쪽에서 최종 방어선으로 유지한다.
+
+#### status vs stage
+
+| 필드 | 역할 | 완료 판정 |
+|---|---|---|
+| `status` | QUEUED → RUNNING → (COMPLETED\|FAILED), CANCELLED는 QUEUED/RUNNING에서만 | 유일한 기준 |
+| `stage` | network_check → device_discovery → service_port_scan (rpi_scanner 보고) → security_analysis → risk_calculation (backend_api 보고) | 사용하지 않음 |
+
+`stage`가 `risk_calculation`에 도달해도 `status`는 자동으로 `COMPLETED`가 되지 않는다.
+analysis 결과가 data에 성공적으로 저장된 뒤에만 backend_api가 `COMPLETED`로 전이한다.
+RPi 요청/결과 처리/analysis 실패 시 `FAILED`로 전이하고 안전한 형태로 원인을 기록한다.
+임의 타이머로 stage나 progress를 채우지 않는다(rpi_scanner/backend_api 모두 동일 원칙).
+
+RPi가 최종 결과 전송(`POST /api/rpi/scan`) 자체에 반복 실패하면 `scan_jobs`가 `RUNNING`에
+멈춘 채로 남을 수 있다 — 이 타임아웃/재조회 정책은 backend_api가 구현하며(예: 일정 시간
+이상 `RUNNING`이면 `FAILED`로 강제 전이), 이 처리 방식과 임계값은 8-2번 UNRESOLVED에 남긴다.
+
+### 5-2. Risk
+
+```text
+DeviceInfo → RiskItemResult(8개, 점수 엔진) → SecurityIssue(N개, 사용자용) → risk_score/risk_level/confidence
+```
+
+- `risk_score` 원본 범위: `0 ~ 9.60`(analysis 확정). `display_score = risk_score × (100/9.60)`,
+  `display_level`(LOW→safe, MEDIUM→warning, HIGH/CRITICAL→danger)은 backend_api가 표시용으로만
+  파생하며 원본 값을 변경하지 않는다.
+- Confidence: `CONFIRMED` / `LIKELY` / `UNKNOWN`. `UNKNOWN`을 안전으로 처리하지 않고,
+  `LIKELY`를 `CONFIRMED`로 임의 승격하지 않는다.
+- Risk List(제목/대상기기/유형/등급/해결상태/근거) → Risk Detail(근거/기술정보/예상 개선효과)
+  순으로 화면이 구성된다(uiux `Vulnerabilities`/`VulnerabilityDetail`과 대응).
+
+8개 Risk Category(고정, 순서 유지):
+
+| # | 항목 | 근본원인 공유 그룹(중복 안내 방지 대상) |
+|---|---|---|
+| 1 | 안전한 통신 프로토콜 | HTTPS 미사용 그룹 |
+| 2 | 불필요한 서비스 포트 | - |
+| 3 | 취약한 인증정보 | - |
+| 4 | TLS 버전 | HTTPS 미사용 그룹 |
+| 5 | 인증서 유효성/신뢰성 | HTTPS 미사용 그룹 |
+| 6 | CVE/CVSS(4.0 기준) | - |
+| 7 | 소프트웨어 업데이트 | - |
+| 8 | EOL | - |
+
+세부 가중치, cutoff, 채점 알고리즘은 `analysis` Agent(`scoring_rules.py`)가 확정한다 —
+단, 현재 어떤 문서에도 구체적 수치가 없어 이는 8-3번 UNRESOLVED로 남긴다.
+
+### 5-3. Guide / Resolution
+
+```text
+SecurityIssue → guide(ActionStep[] 생성) → 사용자 완료표시 → StepProgress(data 저장, 게이트 없음)
+→ Re-scan → analysis 재판정(동일성 키: device_id+item_number+affected_port+affected_service)
+→ 재탐지 안 되면 IssueResolution.resolved=true
+```
+
+StepProgress 완료만으로는 IssueResolution이 생성되지 않는다. IssueResolution은 오직
+analysis의 재검사 판정으로만 생성/갱신된다(`data`/`backend_api`/`guide` 모두 직접 생성 금지).
+
+정확히 일치하는 Guide Rule이 없으면 임의로 기기별 절차를 지어내지 않고 Generic Guide로
+표시한다(원본 명세 `GUIDE-03` 요구사항, `spec_mapping.md` 참고). 1/4/5번 항목이 모두 HTTPS
+미사용을 근본 원인으로 공유하면 Action Plan에서 하나로 묶어 안내하되, SecurityIssue 자체는
+삭제·병합하지 않는다.
+
+### 5-4. Chatbot
+
+```text
+Frontend → Backend(ownership 검증) → chatbot → LLM → SSE → Frontend
+```
+
+- Context: General(device_id 없음) vs Device Context(device_id 단위 격리, 내부에
+  issue_id/step_id 세부 Context). 다른 Device/Issue/Step 문맥을 혼입하지 않는다.
+- "이 단계가 이해되지 않나요?"(`GUIDE-08`)는 `step_id`를 Context로 전달.
+- 대화 히스토리는 MVP 범위에서 DB 영구 저장하지 않고 세션 메모리로만 유지(`CHAT-10` 삭제 지원).
+- risk_score/risk_level 재계산, SecurityIssue 재판정, CVE 임의 생성, Scanner 실행, Action
+  완료 처리는 chatbot이 하지 않는다.
+
+---
+
+## 6. Acceptance Criteria
+
+`generated/acceptance_criteria.md`에 정리한다(별도 파일, 이 문서에서 반복하지 않음).
+
+---
+
+## 7. 원본 명세 대조
+
+`generated/spec_mapping.md` 참고. 원본 문서 부재 사실과 대체 근거를 그 문서 최상단에 명시했다.
+
+---
+
+## 8. 미결 정책 (UNRESOLVED 포함)
+
+### 8-1. (결정) Scan target_scope 자동 결정
+
+uiux `ScanPage`에 스캔 대상 입력 UI가 없다는 사실로부터, `target_scope`는 사용자가 매번
+입력하지 않고 Backend가 Home에 연결된 RPi의 등록된 IoT 서브넷을 기준으로 자동 결정하는
+것으로 확정한다. RPi 쪽 3중 검증(`rpi_scanner.md` 3번 섹션)은 최종 방어선으로 그대로 유지한다.
+이 서브넷 값을 최초에 어디서 등록/수집하는지(Home 생성 시 입력 vs RPi가 `/health`에
+보고하는 값을 최초 1회 채택)는 8-2와 함께 UNRESOLVED로 남긴다.
+
+### 8-2. UNRESOLVED — Home 최초 네트워크(서브넷) 등록 흐름
+
+uiux Settings 화면에는 RPi 연결 상태(IP, 마지막 통신, 버전)만 표시되고, Home 생성 시
+네트워크 서브넷을 입력받는 화면이 없다. 다음 중 어느 쪽인지 확정 근거가 없다.
+
+- (a) Home 생성 시 사용자가 CIDR을 직접 입력
+- (b) RPi가 `/health` 또는 최초 연결 시 자신의 IoT 인터페이스 서브넷을 보고하고 Backend가 그대로 채택
+
+Orchestrator/사용자 결정이 필요하며, 임의로 하나를 확정하지 않는다. 함께 미결인 사항:
+RPi 결과 전송이 반복 실패해 `scan_jobs`가 `RUNNING`에 멈춰 있을 때의 타임아웃 임계값.
+
+### 8-3. UNRESOLVED — 8개 Risk Category 가중치·Threshold 수치
+
+`analysis.md`는 "확정된 scoring rule을 따르고 임의로 새로 만들지 않는다"고 명시하지만,
+`CLAUDE.md`/`AGENTS.md`/원본 명세(부재) 어디에도 항목별 가중치나 `risk_level` cutoff의
+실제 수치가 없다. `risk_score` 최대값 `9.60`과 CVSS 4.0 기준만 확정되어 있다. analysis
+Agent가 최초 구현 시 `scoring_rules.py`에 초안 수치를 만들고 그 근거를 문서화한 뒤
+Orchestrator 승인을 받는 절차로 진행할 것을 권고하며, Planner가 임의로 수치를 만들지 않는다.
+
+### 8-4. UNRESOLVED — 능동 인증 Probe(Active Auth Probe) allowlist의 실제 목록
+
+`rpi_scanner.md`는 "제조사 기본 계정 후보 목록에서 정해진 몇 개만, 계정당 시도 횟수 상한"
+같은 고정 allowlist를 요구하지만, 그 실제 계정/프로토콜/횟수 목록은 어떤 문서에도 없다.
+이는 법적·윤리적으로 민감한 영역(무단 접근으로 오인될 수 있음)이라 Planner가 임의로
+목록을 만들지 않는다. 사용자/Orchestrator가 명시적으로 승인한 목록이 확정되기 전까지
+rpi_scanner는 `active_probing_consent=true`여도 실제 로그인 시도 없이 passive 수준으로만
+동작하는 것을 잠정 기본값으로 권고한다.
+
+### 8-5. UNRESOLVED — Chatbot LLM Provider/Model
+
+`chatbot.md`는 "현재 사용 중인 LLM Provider/Model이 있다면 임의 교체 금지"라고 하지만,
+`generated/`가 그린필드라 기존 선택지가 없다. Provider(예: Anthropic/OpenAI 등)와 모델,
+API Key 환경변수명이 미확정이다. Orchestrator가 착수 전 확정해야 chatbot Agent가 임의
+선택으로 진행하지 않는다.
+
+### 8-6. UNRESOLVED — 비밀번호 재설정 이메일 실제 발송 여부
+
+`password_reset_tokens` 테이블은 존재하지만 SMTP/이메일 발송 서비스 연동 여부가 어떤
+문서에도 없다. MVP 범위가 (a) 실제 이메일 발송, (b) 개발 단계에서는 발송 없이 API 응답/로그로만
+확인하는 방식 중 무엇인지 결정이 필요하다.
+
+### 8-7. (결정) NSE Script Allowlist 초기값
+
+`rpi_scanner.md`가 예시로 든 `ssl-cert` 등 정보 수집형 스크립트만 초기 allowlist로 확정한다.
+취약점 탐지형(`--script vuln` 계열) 스크립트 추가는 이 문서에 명시적으로 등록되기 전까지 금지한다
+(현재는 추가 등록 없음).
+
+### 8-8. (결정) 수동 기기 등록과 능동 Probe 동의 UI 반영 필요
+
+uiux `Devices`/`Dashboard`에 "+ 기기 등록" 버튼이 이미 있어 스캔 자동 발견 외에 수동 등록
+경로가 필요함을 확정한다(`backend_api`가 `POST /api/homes/{home_id}/devices` 제공).
+반면 `homes.active_probing_consent`를 사용자가 켜고 끄는 화면은 uiux Settings에 아직 없다 —
+frontend는 uiux를 재설계하지 않는 원칙 안에서, 기존 Settings 카드 스타일을 유지한 채 이
+토글을 **추가(ADD)**해야 한다. 완전히 새로운 화면을 만들지 않는다.
+
+### 8-9. 참고 — 최상위 `agents/` 빈 디렉터리
+
+리포지토리 레이아웃(CLAUDE.md 0번 섹션)에 정의되지 않은 빈 디렉터리가 최상위에 존재한다.
+`.claude/agents/`와 혼동 소지가 있어 Orchestrator에 정리 필요 여부만 보고한다(Planner가
+임의 삭제하지 않음).
