@@ -95,27 +95,31 @@ Lifecycle: `QUEUED → RUNNING → COMPLETED/FAILED/CANCELLED`
 
 8개 `RiskItemResult`와 `SecurityIssue` 생성을 검증한다.
 
-가중치 v1.0:
+가중치(draft-v1, plan.md §8-3에서 Orchestrator 승인, `generated/analyzer/scoring_rules.py`가
+실제 구현 — 아래 표가 이 문서의 유일한 최신값이다):
 
 | # | Weight |
 |---|---|
-| 1 | 1.37 |
-| 2 | 1.37 |
-| 3 | 1.37 |
-| 4 | 1.16 |
-| 5 | 0.98 |
-| 6 | 1.37 |
-| 7 | 1.16 |
-| 8 | 0.82 |
+| 1 | 1.20 |
+| 2 | 1.00 |
+| 3 | 1.60 |
+| 4 | 0.80 |
+| 5 | 0.80 |
+| 6 | 2.00 |
+| 7 | 1.20 |
+| 8 | 1.00 |
 
 MAX = 9.60
 
 ```text
-LOW      < 3.84
-MEDIUM   >= 3.84 and < 5.76
-HIGH     >= 5.76 and < 7.68
-CRITICAL >= 7.68
+LOW      < 2.40
+MEDIUM   >= 2.40 and < 4.80
+HIGH     >= 4.80 and < 7.20
+CRITICAL >= 7.20
 ```
+
+추가 안전장치(plan.md §8-3): item6 raw=1이면 CRITICAL로 최저 고정, item3 raw=1 +
+CONFIRMED면 HIGH로 최저 고정.
 
 추가 검증:
 - CVE/CVSS 항목(6번)은 CVSS 4.0 기준으로 채점된다
