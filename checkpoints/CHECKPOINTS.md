@@ -11,3 +11,4 @@ Orchestrator가 관리하는 유일한 기록. 개별 Agent는 여기에 쓰지 
 | CP-005 | rpi_scanner | rpi_scanner | 2026-09-08T00:00:00+09:00 | e1e3cea | ok — 실제 RPi(10.207.19.141)에 배포, 실제 스캔으로 기기 2대 발견 확인. agent_server.py는 :8088에서 계속 실행 중 |
 | CP-006 | analysis | analysis | 2026-09-08T00:00:00+09:00 | 4282c3e | ok — 실제 스캔 데이터로 검증(NVD/OUI 실조회), draft-v1 가중치 Orchestrator 승인(plan.md 8-3 해결) |
 | CP-007 | guide | guide | 2026-09-10T00:00:00+09:00 | cc60cd0 | ok — 8항목 규칙 기반 Action Plan, HTTPS 근본원인 그룹화(1/4/5), Generic Guide fallback. py_compile 통과, backend_api dependencies.py 시그니처와 frontend ActionPlan DTO 호환 확인, 계약 변경 없음 |
+| CP-008 | chatbot | chatbot, orchestrator | 2026-09-10T00:00:00+09:00 | 037879a | ok — plan.md 8-5(LLM Provider) Orchestrator+사용자 확정(OpenAI gpt-4o-mini) 후 진행. Device/General Context 격리, 세션메모리 히스토리, SSE 스트리밍(frontend lib/api.ts 실제 계약에 맞춤, chatbot.md §9 예시와 다름을 문서화). Mock 스트리밍 라운드트립 검증. backend_api requirements.txt에 openai 의존성 병합(orchestrator, 프로세스 내 import 필요) |
