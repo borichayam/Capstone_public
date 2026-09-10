@@ -129,12 +129,18 @@ class HomeCreateRequest(BaseModel):
 class HomeUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     active_probing_consent: bool | None = None
+    # plan.md 8-2(해결됨): 사용자가 Settings에서 RPi IP를 직접 입력/수정한다.
+    # 빈 문자열("")이나 null을 보내면 값을 지운다(data.update_home_rpi_ip_address의
+    # None/"" -> NULL 클리어 동작과 대응) — "필드를 생략" vs "명시적으로 지움"을
+    # 구분해야 하므로 이 필드는 sentinel 없이 `exclude_unset`으로 라우터에서 구분한다.
+    rpi_ip_address: str | None = None
 
 
 class HomeResponse(BaseModel):
     id: int
     name: str
     active_probing_consent: bool
+    rpi_ip_address: str | None = None
     created_at: datetime
 
 

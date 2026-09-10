@@ -47,5 +47,11 @@ async def update_home(
             await update_home_name(conn, home_id, payload.name)
         if payload.active_probing_consent is not None:
             await data_db.update_home_consent(conn, home_id, payload.active_probing_consent)
+        # rpi_ip_address는 None이 "값을 지운다"는 명시적 의미를 가지므로(plan.md 8-2),
+        # "필드 생략"과 구분하기 위해 model_fields_set으로 실제 전달 여부를 확인한다.
+        # data.update_home_rpi_ip_address가 형식 검증(InvalidRpiIpAddressError -> 422,
+        # errors.py 전역 핸들러)을 수행한다.
+        if "rpi_ip_address" in payload.model_fields_set:
+            await data_db.update_home_rpi_ip_address(conn, home_id, payload.rpi_ip_address)
     home = await data_db.get_home(conn, home_id)
     return HomeResponse(**dict(home))

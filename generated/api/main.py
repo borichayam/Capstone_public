@@ -10,6 +10,8 @@ CORS와 공통 예외 핸들러를 등록한 뒤 `generated/plan.md` 4번 섹션
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -20,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from generated.shared.db import init_db
 
-from .dependencies import CORS_ALLOWED_ORIGINS
+from .dependencies import CORS_ALLOWED_ORIGINS, RPI_HEALTH_POLL_INTERVAL_SECONDS, poll_rpi_health_once
 from .errors import register_exception_handlers
 from .routers import (
     action_steps,
@@ -40,11 +42,32 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("safehome.api")
 
 
+async def _rpi_health_poll_loop(interval_seconds: float) -> None:
+    """plan.md 8-2 해결안: 등록된 모든 Home의 RPi `/health`를 주기적으로 폴링한다.
+
+    한 주기 안에서 예외가 나도(예상치 못한 버그 포함) 태스크 자체는 절대 죽지
+    않는다 — 로그만 남기고 다음 주기를 그대로 이어간다. `poll_rpi_health_once`가
+    Home 단위로 이미 실패를 흡수하지만, 여기서 한 번 더 방어한다.
+    """
+    while True:
+        try:
+            await poll_rpi_health_once()
+        except Exception:
+            logger.exception("rpi_health_poll_cycle_failed")
+        await asyncio.sleep(interval_seconds)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
     logger.info("safehome_api_started")
-    yield
+    poll_task = asyncio.create_task(_rpi_health_poll_loop(RPI_HEALTH_POLL_INTERVAL_SECONDS))
+    try:
+        yield
+    finally:
+        poll_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await poll_task
 
 
 app = FastAPI(

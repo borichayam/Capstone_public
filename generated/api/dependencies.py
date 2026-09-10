@@ -84,6 +84,9 @@ RPI_AGENT_PORT = int(os.environ.get("RPI_AGENT_PORT", "8088"))
 RPI_HTTP_TIMEOUT_SECONDS = float(os.environ.get("RPI_HTTP_TIMEOUT_SECONDS", "5"))
 SCAN_RUNNING_TIMEOUT_MINUTES = int(os.environ.get("SCAN_RUNNING_TIMEOUT_MINUTES", "15"))
 CORS_ALLOWED_ORIGINS = os.environ.get("CORS_ALLOWED_ORIGINS", "*")
+# plan.md 8-2(해결됨): Backend가 Home에 등록된 rpi_ip_address로 /health를 주기
+# 폴링하는 간격(초). plan.md 9번 환경변수 레지스트리에 등록됨.
+RPI_HEALTH_POLL_INTERVAL_SECONDS = float(os.environ.get("RPI_HEALTH_POLL_INTERVAL_SECONDS", "30"))
 
 
 # ---------------------------------------------------------------------------
@@ -576,3 +579,72 @@ async def trigger_rpi_scan(
         raise BadRequestError("RPi rejected the scan target_scope")
     if resp.status_code >= 400:
         raise UpstreamUnavailableError("RPi scanner returned an error")
+
+
+# ---------------------------------------------------------------------------
+# RPi Health Polling (plan.md 8-2 해결안, main.py의 백그라운드 태스크가 사용)
+#
+# GAP(→ data Agent): db.py에는 "이 Home의 rpi_ip_address" 단건 조회/갱신
+# 함수(get_home/update_home_rpi_ip_address)만 있고, "rpi_ip_address가 설정된
+# 모든 Home"을 한 번에 나열하는 함수는 없다. 새 테이블/컬럼을 만들지 않고
+# 기존 homes 테이블의 단일 컬럼만 읽는 조회라 backend_api가 최소한의
+# 파라미터 없는 SELECT를 직접 실행한다(dependencies.py 상단 `get_action_step_by_id`와
+# 동일한 GAP 처리 패턴) — Domain Model/스키마 자체를 바꾸는 게 아니므로 계약
+# 게이트 대상은 아니다.
+# ---------------------------------------------------------------------------
+
+
+async def list_homes_with_rpi_ip_address(conn: aiosqlite.Connection) -> list[aiosqlite.Row]:
+    """`rpi_ip_address`가 설정된 모든 Home을 반환한다(폴링 대상 목록).
+
+    사용자 범위(ownership) 필터가 없는 시스템 전역 조회다 — 이 함수는 백그라운드
+    폴링 태스크에서만 쓰이고, 사용자 요청 경로에서는 절대 쓰지 않는다.
+    """
+    cur = await conn.execute(
+        "SELECT id, rpi_ip_address FROM homes WHERE rpi_ip_address IS NOT NULL"
+    )
+    return await cur.fetchall()
+
+
+async def fetch_rpi_health_version(rpi_ip: str) -> str | None:
+    """`GET {scheme}://{rpi_ip}:{RPI_AGENT_PORT}/health`를 호출해 version을 반환한다.
+
+    실패(타임아웃/커넥션 에러/비정상 상태코드/파싱 실패)하면 예외를 그대로
+    던진다 — 호출자(폴링 루프)가 Home 단위로 잡아서 넘어가야 한다(개별 Home
+    실패가 다른 Home/다음 주기에 영향을 주면 안 된다는 요구사항).
+    """
+    url = f"{build_rpi_base_url(rpi_ip)}/health"
+    async with httpx.AsyncClient(timeout=RPI_HTTP_TIMEOUT_SECONDS) as client:
+        resp = await client.get(url)
+    resp.raise_for_status()
+    body = resp.json()
+    version = body.get("version")
+    return str(version) if version is not None else None
+
+
+async def poll_rpi_health_once() -> None:
+    """등록된 모든 Home의 RPi `/health`를 한 차례 폴링하고 `rpi_agent_status`를 갱신한다.
+
+    개별 Home 호출이 실패해도 예외를 삼키고 다음 Home으로 넘어간다 — 이 함수
+    자체가 예외로 끝나는 일은 없다(main.py의 폴링 루프가 태스크 전체를 죽이지
+    않기 위한 마지막 방어선이지만, 여기서도 한 번 더 방어한다).
+    """
+    async with data_db.get_connection() as conn:
+        homes = await list_homes_with_rpi_ip_address(conn)
+
+    for home_row in homes:
+        home_id = home_row["id"]
+        rpi_ip = home_row["rpi_ip_address"]
+        try:
+            version = await fetch_rpi_health_version(rpi_ip)
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info(
+                "rpi_health_poll_unreachable home_id=%s error=%s", home_id, type(exc).__name__
+            )
+            continue
+        try:
+            async with data_db.get_connection() as conn:
+                async with data_db.transaction(conn):
+                    await data_db.upsert_rpi_agent_status(conn, home_id, rpi_ip, version)
+        except Exception:
+            logger.exception("rpi_health_poll_store_failed home_id=%s", home_id)

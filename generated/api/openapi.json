@@ -2171,6 +2171,17 @@
             "type": "boolean",
             "title": "Active Probing Consent"
           },
+          "rpi_ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rpi Ip Address"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -2211,6 +2222,17 @@
               }
             ],
             "title": "Active Probing Consent"
+          },
+          "rpi_ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rpi Ip Address"
           }
         },
         "type": "object",

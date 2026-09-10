@@ -16,7 +16,11 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from generated.shared.db import InvalidScanTransitionError, NotFoundError
+from generated.shared.db import (
+    InvalidRpiIpAddressError,
+    InvalidScanTransitionError,
+    NotFoundError,
+)
 
 logger = logging.getLogger("safehome.api")
 
@@ -91,6 +95,16 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(NotFoundError)
     async def _handle_not_found(request: Request, exc: NotFoundError) -> JSONResponse:
         return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": "not found"})
+
+    @app.exception_handler(InvalidRpiIpAddressError)
+    async def _handle_invalid_rpi_ip(
+        request: Request, exc: InvalidRpiIpAddressError
+    ) -> JSONResponse:
+        # data 계층 예외 메시지는 잘못된 입력값 자체만 담고 있어 노출해도 안전하다
+        # (내부 경로/쿼리/Secret 없음) — 422로 매핑해 클라이언트 입력 오류임을 알린다.
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content={"detail": str(exc)}
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation_error(

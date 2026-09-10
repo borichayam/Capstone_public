@@ -29,6 +29,7 @@ from generated.shared import db as data_db
 from generated.shared.models import Confidence, DeviceType, IssueStatus, RiskLevel, ScanJobStatus, SecurityIssue
 
 from ..dependencies import (
+    RPI_HEALTH_POLL_INTERVAL_SECONDS,
     call_analyze_device,
     call_identify_device,
     call_resolve_previous_issues,
@@ -50,8 +51,12 @@ logger = logging.getLogger("safehome.api")
 router = APIRouter(tags=["rpi"])
 
 # rpi_agent_status가 이 시간(초) 안에 heartbeat를 받았으면 온라인으로 표시한다.
-# uiux 표시용 파생값이며 별도 테이블/컬럼을 추가하지 않는다.
-_AGENT_ONLINE_WINDOW_SECONDS = 180
+# uiux 표시용 파생값이며 별도 테이블/컬럼을 추가하지 않는다. reviewer NEEDS_FIXES
+# 대응(plan.md 8-2): 실제 폴링 주기(`RPI_HEALTH_POLL_INTERVAL_SECONDS`)의 3배로
+# 계산해, 폴링 간격이 바뀌어도 "최근성" 판정 기준이 자동으로 같이 움직이게 한다
+# (고정값 하드코딩 금지 — 폴링 주기보다 짧으면 정상 폴링 중에도 offline으로
+# 잘못 표시될 수 있어서다).
+_AGENT_ONLINE_WINDOW_SECONDS = RPI_HEALTH_POLL_INTERVAL_SECONDS * 3
 
 
 @router.post("/api/rpi/scan-progress", status_code=status.HTTP_202_ACCEPTED)
