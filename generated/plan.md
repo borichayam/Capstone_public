@@ -282,16 +282,35 @@ uiux `ScanPage`에 스캔 대상 입력 UI가 없다는 사실로부터, `target
 이 서브넷 값을 최초에 어디서 등록/수집하는지(Home 생성 시 입력 vs RPi가 `/health`에
 보고하는 값을 최초 1회 채택)는 8-2와 함께 UNRESOLVED로 남긴다.
 
-### 8-2. UNRESOLVED — Home 최초 네트워크(서브넷) 등록 흐름
+### 8-2. (해결됨 — 2026-09-10) Home 최초 네트워크(RPi) 등록 흐름 — reviewer NEEDS_FIXES 대응
 
-uiux Settings 화면에는 RPi 연결 상태(IP, 마지막 통신, 버전)만 표시되고, Home 생성 시
-네트워크 서브넷을 입력받는 화면이 없다. 다음 중 어느 쪽인지 확정 근거가 없다.
+reviewer가 `generated/review_report.md`에서 지적: `rpi_agent_status.ip_address`를 채우는
+운영 코드 경로가 어디에도 없다(테스트 픽스처만 직접 seed). RPi(`10.207.19.141:8088/health`)
+자체는 정상 응답하지만 Backend가 이를 인지할 방법이 없어, 실제 환경에서 스캔이 항상 409로
+막힌다(Final Gate "실제 스캔 정상 동작" 미충족). `homes` 테이블에 애초에 RPi IP를 저장할
+컬럼 자체가 없었던 것이 근본 원인.
 
-- (a) Home 생성 시 사용자가 CIDR을 직접 입력
-- (b) RPi가 `/health` 또는 최초 연결 시 자신의 IoT 인터페이스 서브넷을 보고하고 Backend가 그대로 채택
+Orchestrator가 사용자 확인을 거쳐 (a)/(b) 중 **하이브리드**로 확정한다:
 
-Orchestrator/사용자 결정이 필요하며, 임의로 하나를 확정하지 않는다. 함께 미결인 사항:
-RPi 결과 전송이 반복 실패해 `scan_jobs`가 `RUNNING`에 멈춰 있을 때의 타임아웃 임계값.
+- Home에 `rpi_ip_address`(nullable) 컬럼을 추가하고, **사용자가 Settings에서 RPi IP를
+  직접 입력/수정**한다(uiux 기존 "RPi 연결 상태" 카드 안에 입력 필드를 추가 — 8-8과 같은
+  방식으로 ADD, 화면 재설계 아님). 이것이 8-2의 (a)에 해당.
+- Backend가 그 IP를 대상으로 **주기적으로 `/health`를 polling**하는 백그라운드 태스크를
+  돌며 `rpi_agent_status`(ip_address/last_heartbeat_at/agent_version)를 갱신한다. RPi
+  자신은 등록/heartbeat를 보내는 코드를 새로 만들지 않는다(원래 (b)였던 "RPi 자발적 보고"
+  방식은 채택하지 않음 — RPi 쪽 계약 변경/신규 엔드포인트가 필요 없어 범위가 더 작음).
+
+계약 변경 범위(CLAUDE.md 5번 섹션 절차 대상):
+1. `generated/shared/schema.sql`: `homes.rpi_ip_address TEXT` 컬럼 추가(data)
+2. `generated/api/schemas.py`: `HomeUpdate`/`HomeResponse`에 `rpi_ip_address` 필드 추가(backend_api)
+3. `generated/api/main.py`: 앱 시작 시 백그라운드 polling 태스크 기동, 신규 env var
+   `RPI_HEALTH_POLL_INTERVAL_SECONDS`(기본 30) 등록(backend_api)
+4. `generated/frontend/components/pages/SettingsPage.tsx`: RPi IP 입력/수정 필드 추가(frontend)
+
+영향 Agent: data, backend_api, frontend. rpi_scanner/analysis/guide/chatbot은 영향 없음
+(RPi 쪽 코드/계약 변경 없음). 아래 9번 섹션에 `RPI_HEALTH_POLL_INTERVAL_SECONDS` 등록.
+
+타임아웃 임계값(8-2의 나머지 절반)은 9-1에서 이미 `SCAN_RUNNING_TIMEOUT_MINUTES`로 해결됨.
 
 ### 8-3. (해결됨 — draft-v1 승인) 8개 Risk Category 가중치·Threshold 수치
 
@@ -379,6 +398,7 @@ Secret 이름을 쓰도록 Orchestrator가 진행하면서 등록한다. 실제 
 | `SCAN_RUNNING_TIMEOUT_MINUTES` | `RUNNING` 상태가 이 시간(분, 기본 `15`)을 넘기면 조회 시점에 지연 평가로 `FAILED` 전이(Orchestrator 결정, plan.md 8-2) | backend_api |
 | `CORS_ALLOWED_ORIGINS` | Frontend Origin 허용 목록(쉼표 구분, 기본 `*`) | backend_api |
 | `OPENAI_API_KEY` | Chatbot LLM(OpenAI `gpt-4o-mini`) 호출 인증 | chatbot |
+| `RPI_HEALTH_POLL_INTERVAL_SECONDS` | Backend가 등록된 RPi IP로 `/health`를 polling하는 주기(초, 기본 `30`) — 8-2 해결안 | backend_api |
 
 이후 Phase에서 추가되는 변수도 이 표에 계속 등록한다.
 
