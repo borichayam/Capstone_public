@@ -188,7 +188,13 @@ async def test_frontend_backend_dto_field_names_match_openapi_contract(client, s
     resp = await client.get("/api/homes", headers=headers)
     assert resp.status_code == 200
     home_dto = resp.json()[0]
-    assert set(home_dto.keys()) == {"id", "name", "active_probing_consent", "created_at"}
+    assert set(home_dto.keys()) == {
+        "id",
+        "name",
+        "active_probing_consent",
+        "rpi_ip_address",
+        "created_at",
+    }
 
 
 async def test_empty_state_security_issues_list_is_empty_not_error(client, signed_up_user, home):

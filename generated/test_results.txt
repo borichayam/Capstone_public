@@ -1,7 +1,8 @@
 SafeHome — test_results.txt (Tester 산출물)
 =============================================
 
-실행 시각(UTC): 2026-09-10T05:18:04Z
+실행 시각(UTC): 2026-09-10T06:11:27Z (재실행 — homes.rpi_ip_address 계약 변경 반영,
+직전 실행은 2026-09-10T05:18:04Z)
 실행 환경: Windows 11 / Python 3.14.4 / pytest 9.0.3 / pytest-asyncio 1.3.0
 실행 명령:
 
@@ -136,6 +137,20 @@ acceptance_criteria.md §12 교차 원칙          -> test_scan.py(status/stage 
     패키지로 만들었다(상대 import `from .conftest import ...`를 쓰기 위함).
     이는 Tester 자신의 소유 디렉터리 내부 작업이며 다른 Agent의 계약을
     건드리지 않는다.
+
+(e) 2026-09-10T06:11:27Z 재실행 — reviewer NEEDS_FIXES 대응으로 data/
+    backend_api/frontend가 plan.md §8-2에 따라 `homes.rpi_ip_address`
+    컬럼과 API 계약(schemas.py의 `HomeResponse.rpi_ip_address`,
+    openapi.json)을 추가한 뒤, `test_integration.py::
+    test_frontend_backend_dto_field_names_match_openapi_contract`가
+    하드코딩된 기대 필드 집합(`{"id","name","active_probing_consent",
+    "created_at"}`)에 새 필드가 빠져 1건 FAILED로 보고됐다. 이는 구현
+    버그가 아니라 승인된 계약 변경의 직접적 결과이므로, 실제
+    `HomeResponse`/`openapi.json`과 일치하도록 테스트의 기대 필드 집합에
+    `"rpi_ip_address"`를 추가했다(다른 assertion은 손대지 않음). 전체
+    스위트를 재실행해 142개 전부 PASSED(FAILED=0)를 확인했고, frontend
+    `npm run typecheck`/`npm run build`도 재확인해 통과를 유지함을
+    확인했다.
 
 ---------------------------------------------------------------------------
 6. 검증하지 못한 것 / 범위 밖 (정직하게 기록)
