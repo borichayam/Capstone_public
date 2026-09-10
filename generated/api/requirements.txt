@@ -10,3 +10,4 @@ aiosqlite>=0.22,<1.0
 bcrypt>=5.0,<6.0
 pyjwt>=2.13,<3.0
 httpx>=0.28,<1.0
+openai>=1.50,<3.0  # generated/chatbot/의 LLM 호출 의존성. chatbot.py가 이 프로세스에서 import되므로 함께 필요(chatbot Agent 보고 사항)

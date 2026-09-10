@@ -326,12 +326,12 @@ CONFIRMED면 HIGH로 최저 고정 — 가중평균만으로는 단일 심각 �
 rpi_scanner는 `active_probing_consent=true`여도 실제 로그인 시도 없이 passive 수준으로만
 동작하는 것을 잠정 기본값으로 권고한다.
 
-### 8-5. UNRESOLVED — Chatbot LLM Provider/Model
+### 8-5. (해결됨) Chatbot LLM Provider/Model
 
-`chatbot.md`는 "현재 사용 중인 LLM Provider/Model이 있다면 임의 교체 금지"라고 하지만,
-`generated/`가 그린필드라 기존 선택지가 없다. Provider(예: Anthropic/OpenAI 등)와 모델,
-API Key 환경변수명이 미확정이다. Orchestrator가 착수 전 확정해야 chatbot Agent가 임의
-선택으로 진행하지 않는다.
+Orchestrator가 사용자 확인을 거쳐 확정: Provider = OpenAI, Model = `gpt-4o-mini`,
+API Key 환경변수 = `OPENAI_API_KEY`(9번 섹션 레지스트리에 등록). SSE 스트리밍은
+OpenAI Chat Completions streaming을 사용하고, chatbot.py가 이를 받아
+`.claude/agents/chatbot.md` 9번 섹션의 SSE Event 형식으로 재변환한다.
 
 ### 8-6. UNRESOLVED — 비밀번호 재설정 이메일 실제 발송 여부
 
@@ -378,8 +378,9 @@ Secret 이름을 쓰도록 Orchestrator가 진행하면서 등록한다. 실제 
 | `RPI_HTTP_TIMEOUT_SECONDS` | Backend→RPi 트리거 호출 타임아웃(초, 기본 `5`) — 스캔 자체가 아니라 트리거 요청/ack만의 타임아웃 | backend_api |
 | `SCAN_RUNNING_TIMEOUT_MINUTES` | `RUNNING` 상태가 이 시간(분, 기본 `15`)을 넘기면 조회 시점에 지연 평가로 `FAILED` 전이(Orchestrator 결정, plan.md 8-2) | backend_api |
 | `CORS_ALLOWED_ORIGINS` | Frontend Origin 허용 목록(쉼표 구분, 기본 `*`) | backend_api |
+| `OPENAI_API_KEY` | Chatbot LLM(OpenAI `gpt-4o-mini`) 호출 인증 | chatbot |
 
-이후 Phase(chatbot의 LLM API Key 등)에서 추가되는 변수도 이 표에 계속 등록한다.
+이후 Phase에서 추가되는 변수도 이 표에 계속 등록한다.
 
 ### 9-1. (backend_api 추가) 8-2 UNRESOLVED 중 "RUNNING 타임아웃" 부분 처리 방침
 
