@@ -65,6 +65,7 @@ export interface HomeResponse {
   id: number;
   name: string;
   active_probing_consent: boolean;
+  rpi_ip_address: string | null;
   created_at: string;
 }
 

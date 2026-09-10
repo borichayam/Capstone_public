@@ -23,6 +23,8 @@ export default function SettingsPage({ ctx, user, onLogout }: { ctx: PageCtx; us
   const [consentPending, setConsentPending] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [ipInput, setIpInput] = useState(ctx.home.rpi_ip_address ?? "");
+  const [ipPending, setIpPending] = useState(false);
 
   async function load() {
     setError(null);
@@ -42,6 +44,10 @@ export default function SettingsPage({ ctx, user, onLogout }: { ctx: PageCtx; us
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.homeId]);
+
+  useEffect(() => {
+    setIpInput(ctx.home.rpi_ip_address ?? "");
+  }, [ctx.home.rpi_ip_address]);
 
   async function toggleSetting(key: keyof NotificationSettingsResponse) {
     if (!settings) return;
@@ -64,6 +70,24 @@ export default function SettingsPage({ ctx, user, onLogout }: { ctx: PageCtx; us
       setError(e instanceof ApiError ? e.message : "능동 점검 동의 설정을 저장하지 못했습니다.");
     } finally {
       setConsentPending(false);
+    }
+  }
+
+  async function saveRpiIp() {
+    setIpPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const trimmed = ipInput.trim();
+      const updated = await homesApi.update(ctx.homeId, { rpi_ip_address: trimmed === "" ? null : trimmed });
+      setIpInput(updated.rpi_ip_address ?? "");
+      await ctx.refreshHome();
+      await load();
+      setNotice("RPi IP 주소를 저장했습니다.");
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "RPi IP 주소를 저장하지 못했습니다.");
+    } finally {
+      setIpPending(false);
     }
   }
 
@@ -163,6 +187,20 @@ export default function SettingsPage({ ctx, user, onLogout }: { ctx: PageCtx; us
                     ["Agent 버전", agentStatus.agent_version ?? "-"],
                   ]}
                 />
+                <div className="agent-ip-form">
+                  <label>
+                    RPi IP 주소
+                    <input
+                      value={ipInput}
+                      onChange={(e) => setIpInput(e.target.value)}
+                      placeholder="예: 192.168.0.10"
+                      disabled={ipPending}
+                    />
+                  </label>
+                  <button className="secondary" onClick={saveRpiIp} disabled={ipPending}>
+                    {ipPending ? "저장 중..." : "저장"}
+                  </button>
+                </div>
               </div>
             </div>
           )}

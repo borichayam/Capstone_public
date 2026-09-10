@@ -191,7 +191,7 @@ export const usersApi = {
 export const homesApi = {
   list: () => request<HomeResponse[]>("/api/homes"),
   create: (name: string) => request<HomeResponse>("/api/homes", { method: "POST", body: { name } }),
-  update: (homeId: number, patch: { name?: string; active_probing_consent?: boolean }) =>
+  update: (homeId: number, patch: { name?: string; active_probing_consent?: boolean; rpi_ip_address?: string | null }) =>
     request<HomeResponse>(`/api/homes/${homeId}`, { method: "PATCH", body: patch }),
   getAgentStatus: (homeId: number) =>
     request<AgentStatusResponse>(`/api/homes/${homeId}/agent-status`),
