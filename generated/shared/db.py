@@ -15,6 +15,7 @@ sqlite3/aiosqlite 버전에 의존하지 않기 위함이다.
 from __future__ import annotations
 
 import dataclasses
+import ipaddress
 import json
 import os
 import secrets
@@ -50,6 +51,10 @@ class NotFoundError(Exception):
     """조회 대상 row가 없을 때."""
 
 
+class InvalidRpiIpAddressError(Exception):
+    """homes.rpi_ip_address에 유효한 IPv4 주소가 아닌 값을 저장하려 할 때."""
+
+
 # ScanJobStatus 전이 규칙(data.md 6번 섹션):
 #   QUEUED -> RUNNING -> (COMPLETED|FAILED)
 #   CANCELLED는 QUEUED/RUNNING에서만 가능
@@ -82,6 +87,22 @@ def _parse_dt(value: str | None) -> datetime | None:
     if value is None:
         return None
     return datetime.fromisoformat(value)
+
+
+def _validate_ipv4_or_none(value: str | None) -> str | None:
+    """최소한의 IPv4 형식 검증. None/빈 문자열은 "미설정"으로 취급해 NULL을 반환한다.
+
+    과한 검증(IPv6, 사설망 대역 제한 등)은 하지 않는다 — plan.md 8-2 지시대로
+    저장 계층은 형식만 확인하고, 실제 도달 가능성 확인(/health polling)은
+    backend_api 책임이다.
+    """
+    if value is None or value == "":
+        return None
+    try:
+        ipaddress.IPv4Address(value)
+    except ValueError as exc:
+        raise InvalidRpiIpAddressError(f"invalid IPv4 address: {value!r}") from exc
+    return value
 
 
 def _json_default(obj: Any) -> Any:
@@ -250,12 +271,25 @@ async def consume_password_reset_token(conn: aiosqlite.Connection, token: str) -
 
 
 async def create_home(
-    conn: aiosqlite.Connection, owner_user_id: int, name: str, active_probing_consent: bool = False
+    conn: aiosqlite.Connection,
+    owner_user_id: int,
+    name: str,
+    active_probing_consent: bool = False,
+    *,
+    rpi_ip_address: str | None = None,
 ) -> int:
+    """`rpi_ip_address`는 keyword-only 선택 인자다 — 기존 위치 인자 호출부
+
+    (`create_home(conn, user_id, name)`)는 그대로 동작한다. 보통 Home 생성
+    시점에는 RPi IP를 모르고 이후 Settings에서 `update_home_rpi_ip_address`로
+    채우는 흐름(plan.md 8-2)이 기본이지만, 필요하면 생성 시점에도 넣을 수
+    있게 열어둔다.
+    """
+    rpi_ip_address = _validate_ipv4_or_none(rpi_ip_address)
     cur = await conn.execute(
-        "INSERT INTO homes (owner_user_id, name, active_probing_consent, created_at) "
-        "VALUES (?, ?, ?, ?)",
-        (owner_user_id, name, active_probing_consent, _dt(_utcnow())),
+        "INSERT INTO homes (owner_user_id, name, active_probing_consent, rpi_ip_address, "
+        "created_at) VALUES (?, ?, ?, ?, ?)",
+        (owner_user_id, name, active_probing_consent, rpi_ip_address, _dt(_utcnow())),
     )
     return cur.lastrowid
 
@@ -276,6 +310,22 @@ async def update_home_consent(conn: aiosqlite.Connection, home_id: int, consent:
     """`active_probing_consent` 갱신. Ownership 검증은 backend_api 책임이다."""
     await conn.execute(
         "UPDATE homes SET active_probing_consent = ? WHERE id = ?", (consent, home_id)
+    )
+
+
+async def update_home_rpi_ip_address(
+    conn: aiosqlite.Connection, home_id: int, rpi_ip_address: str | None
+) -> None:
+    """사용자가 Settings 화면에서 입력한 RPi IP를 저장한다(plan.md 8-2 하이브리드 방식).
+
+    빈 문자열/None을 넘기면 NULL로 지운다(재설정 허용). 형식 검증만 하고
+    실제 도달 가능성 확인이나 `/health` polling, `rpi_agent_status` 갱신은
+    backend_api 책임이다(`upsert_rpi_agent_status` 참고). Ownership 검증도
+    backend_api 책임이다.
+    """
+    rpi_ip_address = _validate_ipv4_or_none(rpi_ip_address)
+    await conn.execute(
+        "UPDATE homes SET rpi_ip_address = ? WHERE id = ?", (rpi_ip_address, home_id)
     )
 
 

@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS homes (
     owner_user_id            INTEGER NOT NULL REFERENCES users(id),
     name                     TEXT NOT NULL,
     active_probing_consent   BOOLEAN NOT NULL DEFAULT 0,  -- 능동 인증 시도(로그인 시도 등) 허용 여부
+    rpi_ip_address           TEXT,                        -- 사용자가 Settings에서 직접 입력하는 RPi IP
+                                                            -- (nullable; plan.md 8-2 하이브리드 방식).
+                                                            -- backend_api가 이 값을 주기적으로 폴링해
+                                                            -- rpi_agent_status를 갱신한다. Wi-Fi Key/토큰
+                                                            -- 같은 Secret이 아니라 사용자 네트워크 설정값이다.
     created_at               TIMESTAMP NOT NULL
 );
 
