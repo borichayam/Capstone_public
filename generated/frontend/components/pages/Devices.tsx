@@ -212,9 +212,12 @@ function AddDeviceModal({
       <div
         className="ui-card"
         style={{
-          width: "min(100%, 380px)",
+          width: "min(92vw, 420px)",
+          maxWidth: "100%",
           maxHeight: "calc(100vh - 48px)",
           overflowY: "auto",
+          overflowX: "hidden",
+          boxSizing: "border-box",
           margin: "0 auto",
         }}
         onClick={(e) => e.stopPropagation()}
@@ -228,22 +231,22 @@ function AddDeviceModal({
             <X />
           </button>
         </header>
-        <div className="profile-form" style={{ gridTemplateColumns: "1fr" }}>
-          <label>
+        <div className="profile-form" style={{ gridTemplateColumns: "1fr", width: "100%", boxSizing: "border-box", minWidth: 0 }}>
+          <label style={{ width: "100%", boxSizing: "border-box", minWidth: 0 }}>
             IP 주소 *
-            <input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="192.168.0.30" />
+            <input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="192.168.0.30" style={{ width: "100%", boxSizing: "border-box" }} />
           </label>
-          <label>
+          <label style={{ width: "100%", boxSizing: "border-box", minWidth: 0 }}>
             호스트명
-            <input value={hostname} onChange={(e) => setHostname(e.target.value)} placeholder="선택 사항" />
+            <input value={hostname} onChange={(e) => setHostname(e.target.value)} placeholder="선택 사항" style={{ width: "100%", boxSizing: "border-box" }} />
           </label>
-          <label>
+          <label style={{ width: "100%", boxSizing: "border-box", minWidth: 0 }}>
             기기 이름
-            <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="선택 사항" />
+            <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="선택 사항" style={{ width: "100%", boxSizing: "border-box" }} />
           </label>
-          <label>
+          <label style={{ width: "100%", boxSizing: "border-box", minWidth: 0 }}>
             기기 유형
-            <select value={deviceType} onChange={(e) => setDeviceType(e.target.value as DeviceType)} style={{ border: "1px solid #e0e4ea", borderRadius: 7, padding: 9, fontSize: 10 }}>
+            <select value={deviceType} onChange={(e) => setDeviceType(e.target.value as DeviceType)} style={{ border: "1px solid #e0e4ea", borderRadius: 7, padding: 9, fontSize: 10, width: "100%", boxSizing: "border-box", minWidth: 0 }}>
               <option value="unknown">알 수 없음</option>
               <option value="cctv">IP 카메라</option>
               <option value="smart_speaker">스마트 스피커</option>
