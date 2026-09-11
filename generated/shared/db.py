@@ -399,9 +399,9 @@ async def upsert_device(
     if row is not None:
         device_id = row["id"]
         await conn.execute(
-            "UPDATE devices SET ip = ?, hostname = COALESCE(?, hostname), last_seen_at = ? "
-            "WHERE id = ?",
-            (ip, hostname, now, device_id),
+            "UPDATE devices SET ip = ?, mac = COALESCE(?, mac), "
+            "hostname = COALESCE(?, hostname), last_seen_at = ? WHERE id = ?",
+            (ip, mac, hostname, now, device_id),
         )
         return device_id
 
