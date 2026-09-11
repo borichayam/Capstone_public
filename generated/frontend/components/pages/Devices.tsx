@@ -203,13 +203,22 @@ function AddDeviceModal({
         position: "fixed",
         inset: 0,
         background: "#1a253a55",
-        display: "grid",
-        placeItems: "center",
+        overflowY: "auto",
+        padding: 24,
         zIndex: 40,
       }}
       onClick={onClose}
     >
-      <div className="ui-card" style={{ width: 380, margin: 0 }} onClick={(e) => e.stopPropagation()}>
+      <div
+        className="ui-card"
+        style={{
+          width: "min(100%, 380px)",
+          maxHeight: "calc(100vh - 48px)",
+          overflowY: "auto",
+          margin: "0 auto",
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <header>
           <div>
             <small>MANUAL REGISTRATION</small>

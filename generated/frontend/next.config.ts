@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_API_BASE_URL:
       process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000",
   },
+  // 좌측 하단 개발용 N 아이콘이 프로필 클릭 영역과 겹쳐서 끔(빌드/런타임 에러 오버레이는 유지됨).
+  devIndicators: false,
 };
 
 export default nextConfig;
