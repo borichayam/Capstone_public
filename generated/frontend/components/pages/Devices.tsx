@@ -167,7 +167,6 @@ function AddDeviceModal({
   onCreated: () => void;
 }) {
   const [ip, setIp] = useState("");
-  const [hostname, setHostname] = useState("");
   const [deviceType, setDeviceType] = useState<DeviceType>("unknown");
   const [displayName, setDisplayName] = useState("");
   const [pending, setPending] = useState(false);
@@ -183,7 +182,9 @@ function AddDeviceModal({
     try {
       await devicesApi.create(homeId, {
         ip: ip.trim(),
-        hostname: hostname.trim() || null,
+        // 호스트명은 사용자가 입력하지 않는다 — RPi 스캔이 관찰해서 채운다
+        // (upsert_device가 IP/MAC으로 이 기기와 매칭되면 그때 채워짐).
+        hostname: null,
         device_type: deviceType,
         display_name: displayName.trim() || null,
       });
@@ -199,27 +200,11 @@ function AddDeviceModal({
     <div
       role="dialog"
       aria-modal="true"
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "#1a253a55",
-        overflowY: "auto",
-        padding: 24,
-        zIndex: 40,
-      }}
+      className="device-modal-overlay"
       onClick={onClose}
     >
       <div
-        className="ui-card"
-        style={{
-          width: "min(92vw, 420px)",
-          maxWidth: "100%",
-          maxHeight: "calc(100vh - 48px)",
-          overflowY: "auto",
-          overflowX: "hidden",
-          boxSizing: "border-box",
-          margin: "0 auto",
-        }}
+        className="ui-card device-modal-content"
         onClick={(e) => e.stopPropagation()}
       >
         <header>
@@ -231,22 +216,18 @@ function AddDeviceModal({
             <X />
           </button>
         </header>
-        <div className="profile-form" style={{ gridTemplateColumns: "1fr", width: "100%", boxSizing: "border-box", minWidth: 0 }}>
-          <label style={{ width: "100%", boxSizing: "border-box", minWidth: 0 }}>
+        <div className="device-form-grid">
+          <label>
             IP 주소 *
-            <input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="192.168.0.30" style={{ width: "100%", boxSizing: "border-box" }} />
+            <input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="192.168.0.30" />
           </label>
-          <label style={{ width: "100%", boxSizing: "border-box", minWidth: 0 }}>
-            호스트명
-            <input value={hostname} onChange={(e) => setHostname(e.target.value)} placeholder="선택 사항" style={{ width: "100%", boxSizing: "border-box" }} />
-          </label>
-          <label style={{ width: "100%", boxSizing: "border-box", minWidth: 0 }}>
+          <label>
             기기 이름
-            <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="선택 사항" style={{ width: "100%", boxSizing: "border-box" }} />
+            <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="예: 거실 카메라" />
           </label>
-          <label style={{ width: "100%", boxSizing: "border-box", minWidth: 0 }}>
+          <label className="device-form-grid-span2">
             기기 유형
-            <select value={deviceType} onChange={(e) => setDeviceType(e.target.value as DeviceType)} style={{ border: "1px solid #e0e4ea", borderRadius: 7, padding: 9, fontSize: 10, width: "100%", boxSizing: "border-box", minWidth: 0 }}>
+            <select value={deviceType} onChange={(e) => setDeviceType(e.target.value as DeviceType)}>
               <option value="unknown">알 수 없음</option>
               <option value="cctv">IP 카메라</option>
               <option value="smart_speaker">스마트 스피커</option>
@@ -255,8 +236,8 @@ function AddDeviceModal({
               <option value="router">라우터 / 허브</option>
             </select>
           </label>
-          {error && <p className="field-error">{error}</p>}
-          <button className="primary" onClick={submit} disabled={pending} style={{ marginTop: 6 }}>
+          {error && <p className="field-error device-form-grid-span2">{error}</p>}
+          <button className="primary device-form-grid-span2" onClick={submit} disabled={pending}>
             {pending ? "등록하는 중..." : "등록하기"}
           </button>
         </div>

@@ -51,3 +51,13 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .agent-ip-form label{display:flex;flex-direction:column;font-size:9px;font-weight:800;gap:5px;flex:1}
 .agent-ip-form input{border:1px solid #e0e4ea;border-radius:7px;padding:9px;font-size:10px;color:#66758a}
 .agent-ip-form button{white-space:nowrap}
+.device-modal-overlay{position:fixed;inset:0;background:#1a253a55;display:flex;align-items:center;justify-content:center;padding:24px;overflow-y:auto;z-index:40;box-sizing:border-box}
+.device-modal-content{width:min(90vw,720px);max-width:100%;max-height:calc(100vh - 48px);padding:36px 40px;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;margin:0}
+.device-modal-content h2{font-size:20px}
+.device-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;width:100%;margin-top:6px}
+.device-form-grid>*{min-width:0;box-sizing:border-box}
+.device-form-grid label{display:flex;flex-direction:column;font-size:11px;font-weight:800;gap:7px}
+.device-form-grid input,.device-form-grid select{width:100%;min-height:46px;border:1px solid #e0e4ea;border-radius:8px;padding:0 13px;font-size:12px;color:#66758a;box-sizing:border-box}
+.device-form-grid-span2{grid-column:1/-1}
+.device-form-grid button.primary{min-height:46px;font-size:13px;margin-top:4px}
+@media (max-width:640px){.device-form-grid{grid-template-columns:1fr}}
