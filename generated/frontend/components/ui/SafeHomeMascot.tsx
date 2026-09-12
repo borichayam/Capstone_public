@@ -28,11 +28,11 @@ export type MascotVariant =
   | "thinking"
   | "chat";
 
-export type MascotSize = "small" | "medium" | "large" | "xlarge";
+export type MascotSize = "small" | "medium" | "large" | "xlarge" | "hero";
 export type MascotMotion = "idle" | "sway" | "scanning" | "shake" | "loading" | "confused" | "none";
 export type MascotIntensity = "normal" | "critical";
 /** 로그인 등 인터랙션 화면에서만 쓰는 순간적인 표정 오버라이드. */
-export type MascotPose = "normal" | "typing" | "eyesCovered" | "peek" | "confused";
+export type MascotPose = "normal" | "typing" | "eyesCovered" | "peek" | "loading" | "confused";
 
 const GRID_W = 40;
 const GRID_H = 42;
@@ -217,6 +217,12 @@ function buildGrid(variant: MascotVariant, blink: boolean, pose: MascotPose): Gr
   } else if (blink) {
     rectFill(g, 13, 22, 17, 22, INK);
     rectFill(g, 23, 22, 27, 22, INK);
+  } else if (pose === "loading") {
+    // 긴장한 채 위쪽을 살짝 올려다보는 눈(결과를 기다리는 느낌)
+    ellipse(g, 15, 20.6, 1.8, 1.8, INK);
+    ellipse(g, 25, 20.6, 1.8, 1.8, INK);
+    px(g, 14.5, 19.8, WHITE);
+    px(g, 24.5, 19.8, WHITE);
   } else {
     const r = pose === "typing" ? 2.5 : 2;
     ellipse(g, 15, 22, r, r, INK);
@@ -246,6 +252,9 @@ function buildGrid(variant: MascotVariant, blink: boolean, pose: MascotPose): Gr
   if (pose === "confused") {
     // 당황 = 작고 동그란 "어?" 입(웃음도 찡그림도 아닌 얼떨떨한 표정)
     ellipse(g, 20, 27.5, 1, 1, INK);
+  } else if (pose === "loading") {
+    // 결과를 기다리며 긴장한 일자 입
+    rectFill(g, 19, 27, 21, 27, INK);
   } else if (posture === "happy") {
     px(g, 18, 27, INK); px(g, 19, 28, INK); px(g, 20, 28, INK); px(g, 21, 28, INK); px(g, 22, 27, INK);
   } else if (posture === "calm") {

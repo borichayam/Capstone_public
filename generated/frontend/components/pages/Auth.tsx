@@ -72,7 +72,7 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
   const authVisual: { variant: MascotVariant; pose: MascotPose; motion?: MascotMotion; celebrate?: boolean } = succeeded
     ? { variant: "success", pose: "normal", celebrate: true }
     : pending
-    ? { variant: "welcome", pose: "normal", motion: "loading" }
+    ? { variant: "welcome", pose: "loading", motion: "loading" }
     : error
     ? { variant: "welcome", pose: "confused", motion: "confused" }
     : passwordFocused && mode !== "forgot"
@@ -90,7 +90,7 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
             pose={authVisual.pose}
             motion={authVisual.motion}
             celebrate={authVisual.celebrate}
-            size="xlarge"
+            size="hero"
           />
         </div>
         <p className="overline">HOME IoT SECURITY</p>
