@@ -61,10 +61,11 @@ export default function Dashboard({ ctx }: { ctx: PageCtx }) {
     (d) => d.latest_risk && (d.latest_risk.risk_level === "high" || d.latest_risk.risk_level === "critical")
   );
   const withScore = list.filter((d) => d.latest_risk);
-  // display_score는 이미 backend_api가 계산해 준 값이다(0~100). 여기서는
-  // 이미 계산된 값들을 단순 평균해 요약 지표로만 쓴다 — 새로운 위험도
-  // 판정이 아니라 대시보드 표시용 집계일 뿐이다(frontend.md 5번 섹션).
-  const avgScore =
+  // display_score는 이미 backend_api가 계산해 준 값이다(0~100, 높을수록
+  // 위험함 — risk_score를 그대로 스케일만 바꾼 값). 여기서는 이미 계산된
+  // 값들을 단순 평균해 요약 지표로만 쓴다 — 새로운 위험도 판정이 아니라
+  // 대시보드 표시용 집계일 뿐이다(frontend.md 5번 섹션).
+  const avgRiskScore =
     withScore.length > 0
       ? Math.round(withScore.reduce((sum, d) => sum + (d.latest_risk?.display_score ?? 0), 0) / withScore.length)
       : null;
@@ -107,14 +108,16 @@ export default function Dashboard({ ctx }: { ctx: PageCtx }) {
         <div className="security-score">
           <div
             className="score-dial"
-            style={avgScore !== null ? ({ "--dial": `${avgScore}%` } as CSSVarStyle) : undefined}
+            style={avgRiskScore !== null ? ({ "--dial": `${avgRiskScore}%` } as CSSVarStyle) : undefined}
           >
-            <b>{avgScore ?? "-"}</b>
+            <b>{avgRiskScore ?? "-"}</b>
             <small>/ 100</small>
           </div>
           <div>
-            <small>우리 집 보안 점수</small>
-            <h2>{avgScore === null ? "아직 검사 기록이 없어요" : avgScore >= 80 ? "안전한 편이에요" : avgScore >= 50 ? "주의가 필요해요" : "즉시 확인이 필요해요"}</h2>
+            <small>우리 집 위험 점수</small>
+            {/* 컷오프는 analysis의 risk_level 기준(LOW<25%, MEDIUM<50%, HIGH<75%,
+                CRITICAL>=75% — scoring_rules.py)과 동일하게 맞춘다. */}
+            <h2>{avgRiskScore === null ? "아직 검사 기록이 없어요" : avgRiskScore >= 75 ? "즉시 확인이 필요해요" : avgRiskScore >= 25 ? "주의가 필요해요" : "안전한 편이에요"}</h2>
             <em>{withScore.length}개 기기 기준 평균</em>
           </div>
         </div>
