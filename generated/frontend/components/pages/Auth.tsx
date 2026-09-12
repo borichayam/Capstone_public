@@ -56,7 +56,7 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
     <main className="auth">
       <section className="auth-brand">
         <div className="auth-orb">
-          <SafeHomeMascot variant="welcome" size="medium" />
+          <SafeHomeMascot variant="welcome" size="xlarge" />
         </div>
         <p className="overline">HOME IoT SECURITY</p>
         <h1>

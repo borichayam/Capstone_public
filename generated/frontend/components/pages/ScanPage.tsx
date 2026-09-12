@@ -109,7 +109,7 @@ export default function ScanPage({ ctx }: { ctx: PageCtx }) {
 
       <section className="scan-stage">
         <span className="big-scan">
-          <SafeHomeMascot variant={mascotVariant} size="large" />
+          <SafeHomeMascot variant={mascotVariant} size="xlarge" celebrate={isDone} />
         </span>
         <h2>
           {isDone

@@ -6,7 +6,7 @@ import { ApiError, devicesApi, notificationsApi, scanApi, securityIssuesApi } fr
 import type { DeviceResponse, NotificationResponse, ScanResponse, SecurityIssueResponse } from "../../lib/types";
 import { deviceDisplayName, deviceTypeIcon, formatDateTime, formatRelativeTime } from "../../lib/device-meta";
 import { Card, ErrorBlock, Feed, LoadingBlock, Risk, Stat } from "../ui/Shared";
-import { SafeHomeMascot } from "../ui/SafeHomeMascot";
+import { SafeHomeMascot, type MascotVariant } from "../ui/SafeHomeMascot";
 import type { PageCtx } from "../../lib/app-ctx";
 import type { CSSVarStyle } from "../../lib/css-vars";
 
@@ -70,6 +70,17 @@ export default function Dashboard({ ctx }: { ctx: PageCtx }) {
     withScore.length > 0
       ? Math.round(withScore.reduce((sum, d) => sum + (d.latest_risk?.display_score ?? 0), 0) / withScore.length)
       : null;
+  // analysis의 risk_level 컷오프(25/50/75%, scoring_rules.py)를 그대로 재사용한
+  // 표시용 밴드일 뿐, 새로운 위험도 판정이 아니다(위 avgRiskScore 계산과 동일 원칙).
+  const dashboardMascot: { variant: MascotVariant; intensity?: "normal" | "critical" } =
+    avgRiskScore === null || avgRiskScore < 25
+      ? { variant: "success" }
+      : avgRiskScore < 50
+      ? { variant: "warning" }
+      : avgRiskScore < 75
+      ? { variant: "danger", intensity: "normal" }
+      : { variant: "danger", intensity: "critical" };
+
   const highCount = issueList.filter((i) => i.severity === "high" || i.severity === "critical").length;
   const mediumCount = issueList.filter((i) => i.severity === "medium").length;
   const latestScan = scanList[0];
@@ -87,13 +98,10 @@ export default function Dashboard({ ctx }: { ctx: PageCtx }) {
   return (
     <>
       <div className="page-head">
-        <div className="page-head-with-mascot">
-          <SafeHomeMascot variant="default" size="small" animate={false} />
-          <div>
-            <p className="overline">{today}</p>
-            <h1>안녕하세요</h1>
-            <p>우리 집 보안 상태를 한눈에 확인해보세요.</p>
-          </div>
+        <div>
+          <p className="overline">{today}</p>
+          <h1>안녕하세요</h1>
+          <p>우리 집 보안 상태를 한눈에 확인해보세요.</p>
         </div>
         <div className="head-actions">
           <span>
@@ -110,6 +118,14 @@ export default function Dashboard({ ctx }: { ctx: PageCtx }) {
 
       <section className="overview">
         <div className="security-score">
+          {avgRiskScore !== null && (
+            <SafeHomeMascot
+              variant={dashboardMascot.variant}
+              intensity={dashboardMascot.intensity}
+              size="medium"
+              animate={false}
+            />
+          )}
           <div
             className="score-dial"
             style={avgRiskScore !== null ? ({ "--dial": `${avgRiskScore}%` } as CSSVarStyle) : undefined}

@@ -11,7 +11,8 @@
  * variant를 표현한다(디자인 정체성 유지).
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
+import { Search } from "lucide-react";
 
 export type MascotVariant =
   | "default"
@@ -23,7 +24,9 @@ export type MascotVariant =
   | "thinking"
   | "chat";
 
-export type MascotSize = "small" | "medium" | "large";
+export type MascotSize = "small" | "medium" | "large" | "xlarge";
+export type MascotMotion = "idle" | "sway" | "scanning" | "shake" | "none";
+export type MascotIntensity = "normal" | "critical";
 
 const GRID_W = 40;
 const GRID_H = 42;
@@ -60,6 +63,26 @@ const VARIANT_CONFIG: Record<MascotVariant, { posture: Posture; badge: Badge; ba
 };
 
 const EAR_CY: Record<Posture, number> = { calm: 11, alert: 9, scared: 13 };
+
+const DEFAULT_MOTION: Record<MascotVariant, MascotMotion> = {
+  default: "sway",
+  welcome: "sway",
+  thinking: "sway",
+  chat: "sway",
+  scanning: "scanning",
+  success: "sway",
+  warning: "shake",
+  danger: "shake",
+};
+
+const CONFETTI_DOTS: { dx: string; dy: string; delay: string; color: string }[] = [
+  { dx: "-26px", dy: "-30px", delay: "0s", color: MINT },
+  { dx: "22px", dy: "-34px", delay: ".05s", color: AMBER },
+  { dx: "-14px", dy: "-42px", delay: ".1s", color: CORAL },
+  { dx: "30px", dy: "-14px", delay: ".08s", color: BODY_LIGHT },
+  { dx: "-30px", dy: "-8px", delay: ".15s", color: MINT },
+  { dx: "10px", dy: "-46px", delay: ".12s", color: AMBER },
+];
 
 type Grid = (string | null)[][];
 
@@ -222,14 +245,24 @@ export function SafeHomeMascot({
   variant = "default",
   size = "medium",
   animate = true,
+  motion,
+  intensity = "normal",
+  celebrate = false,
   className,
 }: {
   variant?: MascotVariant;
   size?: MascotSize;
   animate?: boolean;
+  /** 생략하면 variant별 기본 모션을 쓴다(아래 DEFAULT_MOTION). */
+  motion?: MascotMotion;
+  /** danger에서만 의미 있음 — critical이면 더 빠르고 크게 흔들린다(위험 vs 매우 위험 구분). */
+  intensity?: MascotIntensity;
+  /** true면 마운트 시 1회성 색종이 애니메이션을 재생한다(조치 완료/재검사 개선 등 축하 순간용). */
+  celebrate?: boolean;
   className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const resolvedMotion = motion ?? DEFAULT_MOTION[variant];
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -256,10 +289,14 @@ export function SafeHomeMascot({
   }, [variant, animate]);
 
   const showPulse = variant === "scanning" && animate;
+  const showScanGlass = variant === "scanning" && animate;
+  const showCelebrate = celebrate && animate;
+  const motionClass = animate && resolvedMotion !== "none" ? " motion-" + resolvedMotion : "";
+  const intensityClass = resolvedMotion === "shake" && intensity === "critical" ? " intensity-critical" : "";
 
   return (
     <span
-      className={"mascot size-" + size + (animate ? " animate" : "") + (className ? " " + className : "")}
+      className={"mascot size-" + size + (animate ? " animate" : "") + motionClass + intensityClass + (className ? " " + className : "")}
       role="img"
       aria-label="SafeHome 마스코트 홈뭉치"
     >
@@ -268,6 +305,18 @@ export function SafeHomeMascot({
         <span className="mascot-pulse" aria-hidden="true">
           <span className="mascot-pulse-ring" />
           <span className="mascot-pulse-ring d2" />
+        </span>
+      )}
+      {showScanGlass && (
+        <span className="mascot-scan-glass" aria-hidden="true">
+          <Search />
+        </span>
+      )}
+      {showCelebrate && (
+        <span className="mascot-confetti" aria-hidden="true">
+          {CONFETTI_DOTS.map((d, i) => (
+            <i key={i} style={{ "--dx": d.dx, "--dy": d.dy, "--delay": d.delay, background: d.color } as CSSProperties} />
+          ))}
         </span>
       )}
     </span>

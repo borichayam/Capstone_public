@@ -82,7 +82,7 @@ export default function Chat({ close, target }: { close: () => void; target: Cha
     <aside className="chat">
       <header>
         <span>
-          <SafeHomeMascot variant="chat" size="small" animate={false} /> 보안 도우미
+          <SafeHomeMascot variant="chat" size="medium" animate={false} /> 보안 도우미
         </span>
         <button onClick={close} aria-label="닫기">
           <X />
@@ -95,6 +95,11 @@ export default function Chat({ close, target }: { close: () => void; target: Cha
         </div>
       )}
       <div className="messages">
+        {msgs.length === 1 && (
+          <div className="chat-hero">
+            <SafeHomeMascot variant="chat" size="large" />
+          </div>
+        )}
         {msgs.map((m, i) => (
           <p className={m.role === "user" ? "mine" : ""} key={i}>
             {m.text || (m.streaming ? "..." : "")}

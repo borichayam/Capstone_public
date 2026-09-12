@@ -6,8 +6,10 @@ import { ApiError, devicesApi, securityIssuesApi } from "../../lib/api";
 import type { DeviceResponse, DeviceRiskItemsResponse, SecurityIssueResponse } from "../../lib/types";
 import { deviceTypeIcon, deviceTypeLabel, deviceDisplayName, formatDateTime } from "../../lib/device-meta";
 import { Card, ConfidenceBadge, ErrorBlock, Info, LoadingBlock, Risk } from "../ui/Shared";
+import { SafeHomeMascot } from "../ui/SafeHomeMascot";
 import type { PageCtx } from "../../lib/app-ctx";
 import { riskItemLabel } from "../../lib/risk-items";
+import { mascotForRiskLevel } from "../../lib/mascot-risk";
 import type { CSSVarStyle } from "../../lib/css-vars";
 
 type Tab = "info" | "security" | "network";
@@ -126,6 +128,14 @@ export default function DeviceDetail({ ctx, deviceId }: { ctx: PageCtx; deviceId
         <>
           <section className="device-security-overview">
             <div>
+              {device.latest_risk && (
+                <SafeHomeMascot
+                  variant={mascotForRiskLevel(device.latest_risk.risk_level).variant}
+                  intensity={mascotForRiskLevel(device.latest_risk.risk_level).intensity}
+                  size="medium"
+                  animate={false}
+                />
+              )}
               <span
                 className="security-gauge"
                 style={
