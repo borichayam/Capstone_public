@@ -6,6 +6,7 @@ import { ApiError, devicesApi, securityIssuesApi } from "../../lib/api";
 import type { ActionPlanResponse, DeviceResponse, SecurityIssueResponse } from "../../lib/types";
 import { deviceTypeIcon, deviceDisplayName } from "../../lib/device-meta";
 import { ErrorBlock, LoadingBlock, Risk } from "../ui/Shared";
+import { SafeHomeMascot } from "../ui/SafeHomeMascot";
 import type { PageCtx } from "../../lib/app-ctx";
 import type { CSSVarStyle } from "../../lib/css-vars";
 
@@ -59,6 +60,7 @@ export default function DeviceGuide({ ctx, deviceId }: { ctx: PageCtx; deviceId:
   const doneSteps = rows.reduce((s, r) => s + (r.plan?.steps.filter((st) => st.my_progress?.completed).length ?? 0), 0);
   const totalMinutes = rows.reduce((s, r) => s + (r.plan?.steps.reduce((a, st) => a + (st.estimated_minutes ?? 0), 0) ?? 0), 0);
   const anyPlanError = rows.some((r) => r.planError);
+  const allDone = totalSteps > 0 && doneSteps === totalSteps;
 
   return (
     <>
@@ -158,7 +160,11 @@ export default function DeviceGuide({ ctx, deviceId }: { ctx: PageCtx; deviceId:
 
       <div className="bottom-cta">
         <div>
-          <ShieldCheck />
+          {rows.length > 0 ? (
+            <SafeHomeMascot variant={allDone ? "success" : "warning"} size="small" animate={false} />
+          ) : (
+            <ShieldCheck />
+          )}
           <span>
             <b>모든 조치를 완료했다면</b>
             <small>다시 검사해 실제로 문제가 해결됐는지 확인해보세요.</small>

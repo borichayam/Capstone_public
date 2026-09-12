@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { authApi, ApiError } from "../../lib/api";
+import { SafeHomeMascot } from "../ui/SafeHomeMascot";
 
 type AuthMode = "login" | "signup" | "forgot";
 
@@ -55,7 +56,7 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
     <main className="auth">
       <section className="auth-brand">
         <div className="auth-orb">
-          <ShieldCheck size={42} />
+          <SafeHomeMascot variant="welcome" size="medium" />
         </div>
         <p className="overline">HOME IoT SECURITY</p>
         <h1>

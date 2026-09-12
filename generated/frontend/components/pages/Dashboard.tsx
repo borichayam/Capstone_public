@@ -6,6 +6,7 @@ import { ApiError, devicesApi, notificationsApi, scanApi, securityIssuesApi } fr
 import type { DeviceResponse, NotificationResponse, ScanResponse, SecurityIssueResponse } from "../../lib/types";
 import { deviceDisplayName, deviceTypeIcon, formatDateTime, formatRelativeTime } from "../../lib/device-meta";
 import { Card, ErrorBlock, Feed, LoadingBlock, Risk, Stat } from "../ui/Shared";
+import { SafeHomeMascot } from "../ui/SafeHomeMascot";
 import type { PageCtx } from "../../lib/app-ctx";
 import type { CSSVarStyle } from "../../lib/css-vars";
 
@@ -86,10 +87,13 @@ export default function Dashboard({ ctx }: { ctx: PageCtx }) {
   return (
     <>
       <div className="page-head">
-        <div>
-          <p className="overline">{today}</p>
-          <h1>안녕하세요</h1>
-          <p>우리 집 보안 상태를 한눈에 확인해보세요.</p>
+        <div className="page-head-with-mascot">
+          <SafeHomeMascot variant="default" size="small" animate={false} />
+          <div>
+            <p className="overline">{today}</p>
+            <h1>안녕하세요</h1>
+            <p>우리 집 보안 상태를 한눈에 확인해보세요.</p>
+          </div>
         </div>
         <div className="head-actions">
           <span>

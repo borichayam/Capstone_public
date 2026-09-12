@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, MessageCircle, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { streamChatMessage } from "../lib/api";
 import type { ChatTarget } from "../lib/app-ctx";
+import { SafeHomeMascot } from "./ui/SafeHomeMascot";
 
 interface ChatMessage {
   role: "user" | "assistant" | "system";
@@ -81,7 +82,7 @@ export default function Chat({ close, target }: { close: () => void; target: Cha
     <aside className="chat">
       <header>
         <span>
-          <MessageCircle /> 보안 도우미
+          <SafeHomeMascot variant="chat" size="small" animate={false} /> 보안 도우미
         </span>
         <button onClick={close} aria-label="닫기">
           <X />

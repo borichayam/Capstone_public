@@ -6,6 +6,7 @@ import { ApiError, scanApi } from "../../lib/api";
 import type { ScanResponse } from "../../lib/types";
 import { formatDateTime } from "../../lib/device-meta";
 import { Card, ErrorBlock, LoadingBlock } from "../ui/Shared";
+import { SafeHomeMascot, type MascotVariant } from "../ui/SafeHomeMascot";
 import type { PageCtx } from "../../lib/app-ctx";
 
 // CLAUDE.md 8번 섹션: stage 5단계는 정보성 표시일 뿐 완료 판정에 쓰지 않는다
@@ -94,6 +95,7 @@ export default function ScanPage({ ctx }: { ctx: PageCtx }) {
   const isDone = current?.status === "completed";
   const isFailed = current?.status === "failed" || current?.status === "cancelled";
   const curStageIdx = stageIndex(current?.stage ?? null);
+  const mascotVariant: MascotVariant = isDone ? "success" : isFailed ? "warning" : isRunning ? "scanning" : "default";
 
   return (
     <>
@@ -107,7 +109,7 @@ export default function ScanPage({ ctx }: { ctx: PageCtx }) {
 
       <section className="scan-stage">
         <span className="big-scan">
-          <ScanLine />
+          <SafeHomeMascot variant={mascotVariant} size="large" />
         </span>
         <h2>
           {isDone
