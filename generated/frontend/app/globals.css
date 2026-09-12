@@ -85,7 +85,13 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .mascot-confetti{position:absolute;left:50%;top:35%;width:0;height:0;pointer-events:none}
 .mascot-confetti i{position:absolute;left:0;top:0;width:6px;height:6px;border-radius:50%;opacity:0;animation:mascot-confetti-pop 1s ease-out forwards;animation-delay:var(--delay,0s)}
 @keyframes mascot-confetti-pop{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.4)}}
-@media (prefers-reduced-motion: reduce){.mascot-scan-glass{animation:none}.mascot-confetti{display:none}}
+.mascot.motion-jump canvas{animation:mascot-jump 1.1s cubic-bezier(.34,1.56,.64,1) 2}
+@keyframes mascot-jump{0%,100%{transform:translateY(0) scaleX(1) scaleY(1)}30%{transform:translateY(-22%) scaleX(.97) scaleY(1.05)}55%{transform:translateY(0) scaleX(1.06) scaleY(.92)}75%{transform:translateY(-6%) scaleX(.99) scaleY(1.02)}}
+.mascot.motion-loading canvas{animation:mascot-loading 1s ease-in-out infinite}
+@keyframes mascot-loading{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+.mascot.motion-confused canvas{animation:mascot-confused-tilt .5s ease-out forwards}
+@keyframes mascot-confused-tilt{0%{transform:rotate(0)}60%{transform:rotate(-10deg)}100%{transform:rotate(-7deg)}}
+@media (prefers-reduced-motion: reduce){.mascot-scan-glass{animation:none}.mascot-confetti{display:none}.mascot.motion-jump canvas,.mascot.motion-loading canvas,.mascot.motion-confused canvas{animation:none}}
 @keyframes mascot-pulse{0%{opacity:.5;transform:scale(.6)}70%{opacity:0;transform:scale(3)}100%{opacity:0;transform:scale(3)}}
 @media (prefers-reduced-motion: reduce){.mascot.animate canvas{animation:none}.mascot-pulse-ring{animation:none;display:none}}
 .page-head-with-mascot{display:flex;align-items:flex-start;gap:14px}

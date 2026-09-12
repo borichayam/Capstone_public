@@ -7,8 +7,12 @@
  * 렌더링 로직(그리드 좌표/색상 상수/`buildGrid`/`renderTo`)을 그대로 가져오되,
  * 원본이 3-state(safe/caution/danger)에 자세·눈·배지를 1:1로 묶어뒀던 것을
  * "자세(posture) × 배지(badge)" 두 축으로 분리해 8개 variant로 일반화했다.
- * 새 캐릭터를 그리지 않고 동일 그리드 좌표계 안에서만 표정/배지/모션 차이로
- * variant를 표현한다(디자인 정체성 유지).
+ * 여기에 로그인 화면 등 인터랙션이 필요한 곳을 위해 `pose`(순간적인 표정
+ * 오버라이드)와 `motion`(순간적인 움직임 오버라이드) 두 축을 추가로 얹었다 —
+ * 기존 variant/posture 매핑은 그대로 두고 그 위에 얇게 덧씌우는 방식이라,
+ * 이미 다른 화면(Dashboard/DeviceDetail/ScanPage/VulnerabilityDetail)에
+ * 연결된 동작은 바뀌지 않는다. 새 캐릭터를 그리지 않고 동일 그리드
+ * 좌표계 + 기존 색상 팔레트 안에서만 표정/자세/모션으로 감정을 표현한다.
  */
 
 import { useEffect, useRef, type CSSProperties } from "react";
@@ -25,8 +29,10 @@ export type MascotVariant =
   | "chat";
 
 export type MascotSize = "small" | "medium" | "large" | "xlarge";
-export type MascotMotion = "idle" | "sway" | "scanning" | "shake" | "none";
+export type MascotMotion = "idle" | "sway" | "scanning" | "shake" | "loading" | "confused" | "none";
 export type MascotIntensity = "normal" | "critical";
+/** 로그인 등 인터랙션 화면에서만 쓰는 순간적인 표정 오버라이드. */
+export type MascotPose = "normal" | "typing" | "eyesCovered" | "peek" | "confused";
 
 const GRID_W = 40;
 const GRID_H = 42;
@@ -48,7 +54,7 @@ const WHITE = "#FFFFFF";
 const SHADOW = "rgba(32,35,61,0.16)";
 const NEUTRAL_BADGE = "#4B5FE8";
 
-type Posture = "calm" | "alert" | "scared";
+type Posture = "calm" | "happy" | "alert" | "scared";
 type Badge = "none" | "scan" | "check" | "exclaim" | "cross";
 
 const VARIANT_CONFIG: Record<MascotVariant, { posture: Posture; badge: Badge; badgeColor: string }> = {
@@ -57,12 +63,14 @@ const VARIANT_CONFIG: Record<MascotVariant, { posture: Posture; badge: Badge; ba
   thinking: { posture: "calm", badge: "none", badgeColor: NEUTRAL_BADGE },
   chat: { posture: "calm", badge: "none", badgeColor: NEUTRAL_BADGE },
   scanning: { posture: "calm", badge: "scan", badgeColor: MINT },
-  success: { posture: "calm", badge: "check", badgeColor: MINT },
+  // "안전"은 무표정이 아니라 확실히 웃는 얼굴이어야 한다는 요청 반영 —
+  // calm과 다른 posture(happy)로 분리해 표정 자체가 다르게 그려진다.
+  success: { posture: "happy", badge: "check", badgeColor: MINT },
   warning: { posture: "alert", badge: "exclaim", badgeColor: AMBER },
   danger: { posture: "scared", badge: "cross", badgeColor: RED },
 };
 
-const EAR_CY: Record<Posture, number> = { calm: 11, alert: 9, scared: 13 };
+const EAR_CY: Record<Posture, number> = { calm: 11, happy: 11, alert: 9, scared: 13 };
 
 const DEFAULT_MOTION: Record<MascotVariant, MascotMotion> = {
   default: "sway",
@@ -140,7 +148,22 @@ function drawBadge(g: Grid, badge: Badge, badgeColor: string) {
   // "none"이면 배지 외곽선+색상 원만 남고 아이콘 글리프는 없음(아직 판정 전 상태).
 }
 
-function buildGrid(variant: MascotVariant, blink: boolean): Grid {
+/**
+ * 눈 부위를 앞발로 가린다 — 몸통 아래쪽에 이미 있던 발 모양
+ * ellipse(13/27,37, BODY_LIGHT+INK 외곽선)와 정확히 같은 재질/크기를
+ * 눈 위치로 옮겨 그린 것뿐이다(새 신체 부위를 만들지 않음).
+ * coverage="peek"는 아래로 살짝 내려 눈 윗선이 빼꼼 보이게 한다.
+ */
+function drawPaws(g: Grid, coverage: "full" | "peek") {
+  const cy = coverage === "full" ? 21.5 : 23.3;
+  const ry = coverage === "full" ? 3.4 : 2.1;
+  ellipse(g, 15, cy, 3.6, ry + 0.7, INK);
+  ellipse(g, 25, cy, 3.6, ry + 0.7, INK);
+  ellipse(g, 15, cy, 3, ry, BODY_LIGHT);
+  ellipse(g, 25, cy, 3, ry, BODY_LIGHT);
+}
+
+function buildGrid(variant: MascotVariant, blink: boolean, pose: MascotPose): Grid {
   const cfg = VARIANT_CONFIG[variant];
   const posture = cfg.posture;
   const g = blankGrid();
@@ -179,6 +202,7 @@ function buildGrid(variant: MascotVariant, blink: boolean): Grid {
   ellipse(g, 9, 2, 1, 1, MINT);
   ellipse(g, 31, 2, 1, 1, MINT);
 
+  // 눈
   if (posture === "scared") {
     ellipse(g, 15, 22, 3, 2.6, EYE_GLOW);
     ellipse(g, 25, 22, 3, 2.6, EYE_GLOW);
@@ -186,16 +210,22 @@ function buildGrid(variant: MascotVariant, blink: boolean): Grid {
     ellipse(g, 25, 22, 2.2, 2.2, EYE_RED);
     px(g, 15, 22, "#7A0000");
     px(g, 25, 22, "#7A0000");
+  } else if (posture === "happy") {
+    // 감은 채 웃는 눈(^‿^) — 위로 휜 작은 화살표 모양
+    px(g, 14, 22, INK); px(g, 15, 21, INK); px(g, 16, 22, INK);
+    px(g, 24, 22, INK); px(g, 25, 21, INK); px(g, 26, 22, INK);
   } else if (blink) {
     rectFill(g, 13, 22, 17, 22, INK);
     rectFill(g, 23, 22, 27, 22, INK);
   } else {
-    ellipse(g, 15, 22, 2, 2, INK);
-    ellipse(g, 25, 22, 2, 2, INK);
+    const r = pose === "typing" ? 2.5 : 2;
+    ellipse(g, 15, 22, r, r, INK);
+    ellipse(g, 25, 22, r, r, INK);
     px(g, 14, 21, WHITE);
     px(g, 24, 21, WHITE);
   }
 
+  // 눈썹
   if (posture === "alert") {
     rectFill(g, 14, 19, 16, 19, INK);
     rectFill(g, 24, 19, 26, 19, INK);
@@ -204,13 +234,21 @@ function buildGrid(variant: MascotVariant, blink: boolean): Grid {
     px(g, 27, 20, INK); px(g, 26, 19, INK); px(g, 24, 18, INK);
   }
 
+  // 볼터치
   if (posture !== "scared") {
-    ellipse(g, 12, 27, 2, 2, CORAL);
-    ellipse(g, 28, 27, 2, 2, CORAL);
+    const cheekR = posture === "happy" ? 2.4 : 2;
+    ellipse(g, 12, 27, cheekR, cheekR, CORAL);
+    ellipse(g, 28, 27, cheekR, cheekR, CORAL);
   }
 
+  // 코 + 입
   px(g, 20, 25, INK);
-  if (posture === "calm") {
+  if (pose === "confused") {
+    // 당황 = 작고 동그란 "어?" 입(웃음도 찡그림도 아닌 얼떨떨한 표정)
+    ellipse(g, 20, 27.5, 1, 1, INK);
+  } else if (posture === "happy") {
+    px(g, 18, 27, INK); px(g, 19, 28, INK); px(g, 20, 28, INK); px(g, 21, 28, INK); px(g, 22, 27, INK);
+  } else if (posture === "calm") {
     px(g, 19, 27, INK); px(g, 20, 28, INK); px(g, 21, 27, INK);
   } else if (posture === "alert") {
     rectFill(g, 19, 27, 21, 27, INK);
@@ -222,13 +260,17 @@ function buildGrid(variant: MascotVariant, blink: boolean): Grid {
 
   drawBadge(g, cfg.badge, cfg.badgeColor);
 
+  // 비밀번호 입력 중 눈 가리기 — 다른 모든 요소 위에 마지막으로 덮는다.
+  if (pose === "eyesCovered") drawPaws(g, "full");
+  else if (pose === "peek") drawPaws(g, "peek");
+
   return g;
 }
 
-function renderTo(canvas: HTMLCanvasElement, variant: MascotVariant, blink: boolean) {
+function renderTo(canvas: HTMLCanvasElement, variant: MascotVariant, blink: boolean, pose: MascotPose) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const g = buildGrid(variant, blink);
+  const g = buildGrid(variant, blink, pose);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   for (let y = 0; y < GRID_H; y++) {
     for (let x = 0; x < GRID_W; x++) {
@@ -248,55 +290,68 @@ export function SafeHomeMascot({
   motion,
   intensity = "normal",
   celebrate = false,
+  pose = "normal",
   className,
 }: {
   variant?: MascotVariant;
   size?: MascotSize;
   animate?: boolean;
-  /** 생략하면 variant별 기본 모션을 쓴다(아래 DEFAULT_MOTION). */
+  /** 생략하면 variant별 기본 모션을 쓴다(아래 DEFAULT_MOTION). celebrate가 true면 항상 우선한다. */
   motion?: MascotMotion;
   /** danger에서만 의미 있음 — critical이면 더 빠르고 크게 흔들린다(위험 vs 매우 위험 구분). */
   intensity?: MascotIntensity;
-  /** true면 마운트 시 1회성 색종이 애니메이션을 재생한다(조치 완료/재검사 개선 등 축하 순간용). */
+  /** true면 마운트 시 1회성 색종이+통통 튀는 애니메이션을 재생한다(조치 완료/재검사 개선 등 축하 순간용). */
   celebrate?: boolean;
+  /** 로그인 등에서 쓰는 순간적인 표정 오버라이드(비밀번호 가리기/타이핑 중/당황 등). */
+  pose?: MascotPose;
   className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const resolvedMotion = motion ?? DEFAULT_MOTION[variant];
+  const resolvedMotion: MascotMotion = motion ?? DEFAULT_MOTION[variant];
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    renderTo(canvas, variant, false);
+    renderTo(canvas, variant, false, pose);
 
     const reduceMotion =
       typeof window !== "undefined" &&
       window.matchMedia &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!animate || reduceMotion || VARIANT_CONFIG[variant].posture === "scared") {
-      // scared(danger)는 원본처럼 깜빡이지 않고 고정 응시를 유지한다.
+    // 눈을 가리고 있거나(pose) scared 자세면 원본처럼 깜빡이지 않는다.
+    if (!animate || reduceMotion || VARIANT_CONFIG[variant].posture === "scared" || pose === "eyesCovered" || pose === "peek") {
       return;
     }
 
     const interval = setInterval(() => {
       if (!canvasRef.current) return;
-      renderTo(canvasRef.current, variant, true);
+      renderTo(canvasRef.current, variant, true, pose);
       setTimeout(() => {
-        if (canvasRef.current) renderTo(canvasRef.current, variant, false);
+        if (canvasRef.current) renderTo(canvasRef.current, variant, false, pose);
       }, 140);
     }, 4200);
     return () => clearInterval(interval);
-  }, [variant, animate]);
+  }, [variant, animate, pose]);
 
-  const showPulse = variant === "scanning" && animate;
-  const showScanGlass = variant === "scanning" && animate;
+  const showPulse = variant === "scanning" && animate && pose === "normal";
+  const showScanGlass = variant === "scanning" && animate && pose === "normal";
   const showCelebrate = celebrate && animate;
-  const motionClass = animate && resolvedMotion !== "none" ? " motion-" + resolvedMotion : "";
+  // celebrate 중에는 통통 튀는 jump 모션이 variant 기본 모션을 대신한다.
+  const motionClass = !animate ? "" : showCelebrate ? " motion-jump" : resolvedMotion !== "none" ? " motion-" + resolvedMotion : "";
   const intensityClass = resolvedMotion === "shake" && intensity === "critical" ? " intensity-critical" : "";
+  const poseClass = pose !== "normal" ? " pose-" + pose : "";
 
   return (
     <span
-      className={"mascot size-" + size + (animate ? " animate" : "") + motionClass + intensityClass + (className ? " " + className : "")}
+      className={
+        "mascot size-" +
+        size +
+        (animate ? " animate" : "") +
+        motionClass +
+        intensityClass +
+        poseClass +
+        (className ? " " + className : "")
+      }
       role="img"
       aria-label="SafeHome 마스코트 홈뭉치"
     >

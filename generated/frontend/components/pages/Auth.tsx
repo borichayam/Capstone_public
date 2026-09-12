@@ -11,7 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { authApi, ApiError } from "../../lib/api";
-import { SafeHomeMascot } from "../ui/SafeHomeMascot";
+import { SafeHomeMascot, type MascotMotion, type MascotPose, type MascotVariant } from "../ui/SafeHomeMascot";
 
 type AuthMode = "login" | "signup" | "forgot";
 
@@ -24,6 +24,21 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [emailFocused, setEmailFocused] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [succeeded, setSucceeded] = useState(false);
+
+  // 로그인 성공 직후 곧바로 화면이 전환돼(App.tsx가 즉시 대시보드로 넘김)
+  // 축하 모션이 보일 틈이 없어서, 아주 짧게 성공 상태를 보여준 다음 넘긴다.
+  function finishLogin(token: string): Promise<void> {
+    setSucceeded(true);
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        onLogin(token);
+        resolve();
+      }, 650);
+    });
+  }
 
   async function submit() {
     setError(null);
@@ -37,10 +52,10 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
       if (mode === "signup") {
         await authApi.signup(email, password);
         const login = await authApi.login(email, password, rememberMe);
-        onLogin(login.access_token);
+        await finishLogin(login.access_token);
       } else if (mode === "login") {
         const login = await authApi.login(email, password, rememberMe);
-        onLogin(login.access_token);
+        await finishLogin(login.access_token);
       } else {
         await authApi.requestPasswordReset(email);
         setNotice("가입하신 이메일이 맞다면 재설정 안내를 보냈어요.");
@@ -52,11 +67,31 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
     }
   }
 
+  // 로그인 화면 전용 캐릭터 반응 — 다른 화면의 variant 매핑(위험도 등)은
+  // 건드리지 않고, 이 화면 안에서만 pose/motion을 얹어 표정을 바꾼다.
+  const authVisual: { variant: MascotVariant; pose: MascotPose; motion?: MascotMotion; celebrate?: boolean } = succeeded
+    ? { variant: "success", pose: "normal", celebrate: true }
+    : pending
+    ? { variant: "welcome", pose: "normal", motion: "loading" }
+    : error
+    ? { variant: "welcome", pose: "confused", motion: "confused" }
+    : passwordFocused && mode !== "forgot"
+    ? { variant: "welcome", pose: show ? "peek" : "eyesCovered" }
+    : emailFocused
+    ? { variant: "welcome", pose: "typing" }
+    : { variant: "welcome", pose: "normal" };
+
   return (
     <main className="auth">
       <section className="auth-brand">
         <div className="auth-orb">
-          <SafeHomeMascot variant="welcome" size="xlarge" />
+          <SafeHomeMascot
+            variant={authVisual.variant}
+            pose={authVisual.pose}
+            motion={authVisual.motion}
+            celebrate={authVisual.celebrate}
+            size="xlarge"
+          />
         </div>
         <p className="overline">HOME IoT SECURITY</p>
         <h1>
@@ -104,6 +139,8 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
                   placeholder="example@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  onFocus={() => setEmailFocused(true)}
+                  onBlur={() => setEmailFocused(false)}
                 />
               </div>
               {error && <p className="field-error">{error}</p>}
@@ -126,6 +163,8 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
                   placeholder="example@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  onFocus={() => setEmailFocused(true)}
+                  onBlur={() => setEmailFocused(false)}
                 />
               </div>
               <label>비밀번호</label>
@@ -137,6 +176,8 @@ export default function Auth({ onLogin }: { onLogin: (token: string) => void }) 
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && submit()}
+                  onFocus={() => setPasswordFocused(true)}
+                  onBlur={() => setPasswordFocused(false)}
                 />
                 <button type="button" onClick={() => setShow(!show)} aria-label="비밀번호 표시 전환">
                   {show ? <EyeOff /> : <Eye />}
