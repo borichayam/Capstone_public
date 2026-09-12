@@ -221,8 +221,8 @@ function buildGrid(variant: MascotVariant, blink: boolean, pose: MascotPose): Gr
     // 긴장한 채 위쪽을 살짝 올려다보는 눈(결과를 기다리는 느낌)
     ellipse(g, 15, 20.6, 1.8, 1.8, INK);
     ellipse(g, 25, 20.6, 1.8, 1.8, INK);
-    px(g, 14.5, 19.8, WHITE);
-    px(g, 24.5, 19.8, WHITE);
+    px(g, 15, 20, WHITE);
+    px(g, 25, 20, WHITE);
   } else {
     const r = pose === "typing" ? 2.5 : 2;
     ellipse(g, 15, 22, r, r, INK);
