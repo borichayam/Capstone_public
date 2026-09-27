@@ -63,9 +63,13 @@ def write_markdown_report(
                    f"- 소스 해시: `{analysis['source_fingerprint']}`",
                    f"- 계획 해시: `{analysis['plan_hash']}`",
                    f"- 분석 파일: {analysis['files_analyzed']}, 함수: {analysis['functions_indexed']}, 라우트 후보: {len(analysis['routes'])}",
+                   f"- 위협 가설: {len(analysis.get('threat_model', []))}",
                    f"- 실행 시작: {analysis['execution_started']}",
                    f"- 실행 순서: {', '.join(analysis['execution_order']) or '(없음)'}",
                    f"- 발견되지 않은 승인 대상: `{analysis['missing_allowed_targets']}`", "",
+                   f"- 파이프라인 상태: `{analysis.get('pipeline', {})}`",
+                   f"- 실행 전 Attack Memory: `{analysis.get('memory_before_run', {})}`",
+                   f"- 실행 후 Attack Memory: `{analysis.get('memory_after_run', {})}`", "",
                    "정적 호출 관계는 가설이며 데이터 흐름·권한 검사의 유효성·취약점을 증명하지 않습니다.", ""])
         for c in analysis["candidates"]:
             src = c["source"]
@@ -75,6 +79,8 @@ def write_markdown_report(
                        f"- 검증 우선순위 근거: {', '.join(c['priority_reasons'])}",
                        f"- 입력: `{src['inputs']}`",
                        f"- 권한 검사 후보: `{[b['callee'] for b in src['boundaries']]}`"])
+            md.append(f"- 위협 가설: `{[h['kind'] for h in c.get('threat_hypotheses', [])]}`")
+            md.append(f"- Attack Memory: `{c.get('attack_memory', {})}`")
             for sink in src["sinks"]:
                 md.append(f"- sink 후보 ({sink['kind']}): `{' → '.join(sink['chain'])}` ({sink['file']}:{sink['line']})")
             md.append("")
@@ -105,6 +111,10 @@ def write_markdown_report(
         md.append(f"- **판정 근거:** {r.reason}")
         md.append(f"- **대조군(positive control):** `{r.positive_control}`")
         md.append(f"- **관찰 시각:** {r.observed_at}")
+        md.append(f"- **실행 시도:** `{r.attempts}`")
+        md.append(f"- **Reflection:** `{r.reflection}`")
+        md.append(f"- **Re-planning:** `{r.replan_history}`")
+        md.append(f"- **Impact Analysis:** `{r.impact_analysis}`")
         md.append("- **증거:**")
         md.append(_md_evidence(r.evidence))
         md.append("- **재현 절차:**")

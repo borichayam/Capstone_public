@@ -31,6 +31,7 @@ from .schemas import (
     ScenarioResult,
 )
 from .validators import VALIDATORS, ValidationOutput
+from .reflection import attempt_summary, reflect, replan
 
 
 def _now_iso() -> str:
@@ -197,6 +198,27 @@ async def _run_scan_scenario(scenario, executor, fixtures, ctx, extra):
     return pc, attack
 
 
+async def _run_with_reflection(scenario: Scenario, *, executor: HttpExecutor, gate: PolicyGate,
+                               fixtures: Fixtures, run_id: str, config_hash: str,
+                               max_replans: int) -> ScenarioResult:
+    """Run once, then retry only a transient/control failure without changing scope."""
+    attempts: list[dict[str, Any]] = []
+    replans: list[dict[str, Any]] = []
+    used = 0
+    while True:
+        result = await _run_one(scenario, executor=executor, gate=gate, fixtures=fixtures,
+                                run_id=run_id, config_hash=config_hash)
+        attempts.append(attempt_summary(result, len(attempts) + 1))
+        reflection = reflect(result, replans_used=used, max_replans=max_replans)
+        if not reflection["replannable"]:
+            result.attempts = attempts
+            result.reflection = reflection
+            result.replan_history = replans
+            return result
+        used += 1
+        replans.append(replan(result, reflection, used))
+
+
 async def run(config: RedTeamConfig | None = None, *, plan=None) -> tuple[list[ScenarioResult], str, str]:
     """전체 실행. (results, run_id, config_hash) 반환. 보고서 쓰기는 runner 가 한다."""
     config = config or RedTeamConfig()
@@ -257,13 +279,14 @@ async def run(config: RedTeamConfig | None = None, *, plan=None) -> tuple[list[S
             fixtures = await build_fixtures(client, run_id, db_path,
                                             extended_reads=any(s.validator == "protected_read" for s in scenarios))
             for scenario in scenarios:
-                result = await _run_one(
+                result = await _run_with_reflection(
                     scenario,
                     executor=executor,
                     gate=gate,
                     fixtures=fixtures,
                     run_id=run_id,
                     config_hash=config_hash,
+                    max_replans=config.limits.max_replans,
                 )
                 results.append(result)
         finally:

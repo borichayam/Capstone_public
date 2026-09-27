@@ -77,11 +77,12 @@ data = 상태 저장     backend_api = 권한과 연결   chatbot = 설명   fro
 
 guide와 chatbot은 별도 Agent다. 하나가 다른 하나를 겸하지 않는다.
 
-이 12개는 `generated/`를 1:1 소유해 애플리케이션을 만드는 구현 에이전트다. 여기에 더해, 이들이 만든 결과물을 밖에서 공격해 검증하는 보조 보안-테스트 에이전트 **red_team(13번째)** 가 있다. red_team은 `generated/`를 읽기/import만 하고(수정 금지) 저장소 최상위 `red_team/`를 소유하며, 발견 사항은 보고서로만 남긴다(코드 수정·자동 패치 없음). 상세는 `.claude/agents/red_team.md`와 `red_teaming_agent_design.md`, 경계 결정은 checkpoints CP-016에 있다. red_team은 github_backup push 대상이 아니다.
+이 12개는 `generated/`를 1:1 소유해 애플리케이션을 만드는 구현 에이전트다. 보안 검증은 구현 에이전트 수에 포함하지 않는 별도 서브시스템으로 분리한다. **security_orchestrator**가 보안 흐름을 조율하고 **red_team**이 실제 격리 공격 검증을 수행한다. red_team은 `generated/`를 읽기/import만 하고 저장소 최상위 `red_team/`만 소유한다. 상세는 `.claude/agents/security_orchestrator.md`, `.claude/agents/red_team.md`, `security/README.md`에 있다. 둘 다 github_backup의 애플리케이션 산출물 대상이 아니다.
 
 | Agent | 역할 |
 |---|---|
-| red_team | 실행 중인 앱의 접근제어 불변식(IDOR/인증)을 공격/대조군으로 실행·판정, JSON/MD 보고서 (red_team/ 소유, generated/는 read-only) |
+| security_orchestrator | 구현 계층 밖에서 보안 파이프라인·보고·향후 secure_coding 연계를 조율 (`security/` 문서 소유) |
+| red_team | 코드 분석 기반 공격 표면·위협 모델·승인된 공격 실행·판정·Reflection·영향 분석·Attack Memory (`red_team/` 소유, generated/ read-only) |
 
 ## 4. Agent 책임 경계
 
@@ -139,11 +140,12 @@ planner → data → backend_api ──────────────→ f
                                         └→ chatbot ┘
                        ↓
         tester ──→ reviewer → debugger (최대 3회 반복)
-     red_team ──↗          ↓
+ security_orchestrator ──→ red_team ──↗
+                                  ↓
                      github_backup
 ```
 
-red_team은 tester와 같은 검증 단계에서 tester와 병렬로 실행할 수 있다. 앱이 import·기동 가능하면(data·backend_api·analysis 완료) 되고 frontend는 필요 없다. red_team의 JSON/MD 보고서는 `red_team/reports/`(gitignore)로 남고, `VULNERABLE` 발견은 Orchestrator가 reviewer/사용자에게 표면화한 뒤 해당 소유 에이전트(접근제어면 backend_api 등)를 통해 수정하도록 조율한다 — red_team이 직접 코드를 고치지 않는다. red_team은 12개 에이전트 Final Gate 산출물이 아니며 github_backup 대상이 아니다(CP-016).
+security_orchestrator는 tester와 같은 검증 단계에서 시작해 red_team 실행과 산출물을 조율한다. 앱이 import·기동 가능하면(data·backend_api·analysis 완료) 되고 frontend는 필요 없다. red_team의 JSON/MD 보고서와 Attack Memory는 `red_team/reports/`(gitignore)에 남는다. `VULNERABLE` 발견은 security_orchestrator가 reviewer/사용자에게 전달하고 해당 소유 에이전트를 통한 수정을 조율한다. red_team과 security_orchestrator는 코드를 자동 패치하지 않으며 12개 에이전트 Final Gate 산출물이나 github_backup 대상이 아니다.
 
 frontend는 backend_api가 끝나면 rpi_scanner→analysis→guide/chatbot 체인과 병렬로 시작할 수 있고, guide와 chatbot 결과가 나오는 대로 붙여나간다. guide나 chatbot이 다 끝나기를 기다렸다가 frontend를 시작할 필요는 없다 — API 계약만 있으면 된다.
 
@@ -154,8 +156,9 @@ chatbot은 backend_api와 analysis가 준비되면 시작한다. guide가 먼저
 | Agent | 필수 선행 조건 |
 |---|---|
 | tester | 적용되는 모든 구현 Agent의 산출물 |
-| red_team | data·backend_api·analysis 완료(앱 기동 가능). tester와 병렬 가능 |
-| reviewer | tester의 테스트 결과, red_team 보고서(VULNERABLE 발견 시) |
+| security_orchestrator | data·backend_api·analysis 완료(앱 기동 가능). tester와 병렬 가능 |
+| red_team | security_orchestrator 요청, 격리 테스트 환경과 승인 범위 |
+| reviewer | tester의 테스트 결과, security_orchestrator가 전달한 red_team 보고서(VULNERABLE 발견 시) |
 | debugger | 실패한 테스트 또는 reviewer의 NEEDS_FIXES |
 | github_backup | Final Gate 통과 |
 

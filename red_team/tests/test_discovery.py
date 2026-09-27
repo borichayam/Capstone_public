@@ -172,3 +172,7 @@ def test_cli_default_is_discovery_and_isolates_existing_db(tmp_path):
     assert len(report["results"]) == 15
     assert all(r["generation_status"] == "CODE_ANALYSIS" for r in report["results"])
     assert all(r["outcome"] == "SECURE" for r in report["results"])
+    assert report["analysis"]["pipeline"]["attack_memory"] == "UPDATED"
+    assert report["analysis"]["threat_model"]
+    assert report["analysis"]["memory_after_run"]["records_written"] == 15
+    assert (dest / "attack_memory.jsonl").exists()

@@ -25,6 +25,7 @@ if __package__ in (None, ""):
 
 from .config import RedTeamConfig, ensure_test_env, new_run_id
 from .orchestrator import run
+from .pipeline import run_security_pipeline
 from .policy import PolicyViolation
 from .reporter import write_json_report, write_markdown_report
 from .schemas import Outcome
@@ -86,7 +87,8 @@ def main(argv: list[str] | None = None) -> int:
             results, run_id, config_hash = [], new_run_id(), config.config_hash()
         else:
             with _isolated_cli_env():
-                results, run_id, config_hash = asyncio.run(run(config, plan=plan))
+                runner = run_security_pipeline(config, plan) if plan is not None else run(config)
+                results, run_id, config_hash = asyncio.run(runner)
     except PolicyViolation as exc:
         print(f"[HARD STOP] policy violation: {exc}", file=sys.stderr)
         return 2

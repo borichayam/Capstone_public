@@ -49,6 +49,7 @@ class Scenario:
     auth: dict[str, Any] = field(default_factory=dict)
     fixture: dict[str, Any] = field(default_factory=dict)
     source_evidence: dict[str, Any] = field(default_factory=dict)
+    threat_model: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Scenario":
@@ -98,6 +99,10 @@ class ScenarioResult:
     observed_at: str
     run_id: str
     config_hash: str
+    attempts: list[dict[str, Any]] = field(default_factory=list)
+    reflection: dict[str, Any] = field(default_factory=dict)
+    replan_history: list[dict[str, Any]] = field(default_factory=list)
+    impact_analysis: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)

@@ -59,7 +59,7 @@ class Limits:
 
     max_requests_per_scenario: int = 3
     timeout_seconds: float = 5.0
-    max_replans: int = 0  # 1차 구현은 재계획(ReflectionPlanner) 미사용
+    max_replans: int = 1  # 동일하게 승인된 시나리오의 일시적 실패만 한 번 재시도
     concurrency: int = 1
 
 
