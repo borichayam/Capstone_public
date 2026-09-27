@@ -36,10 +36,12 @@ class Fixtures:
     # 정리 대상 추적
     created_user_ids: list[int] = field(default_factory=list)
     created_home_ids: list[int] = field(default_factory=list)
+    read_context: dict[str, Any] = field(default_factory=dict)
 
     def context(self) -> dict[str, Any]:
         """시나리오 ref 해석용 평면 컨텍스트 + validator ctx 값."""
         return {
+            **self.read_context,
             "user_a": self.user_a,
             "user_b": self.user_b,
             "home_a": self.home_a,
@@ -99,7 +101,7 @@ async def _create_device(client: httpx.AsyncClient, token: str, home_id: int, ip
     return resp.json()
 
 
-async def build_fixtures(client: httpx.AsyncClient, run_id: str, db_path: str) -> Fixtures:
+async def build_fixtures(client: httpx.AsyncClient, run_id: str, db_path: str, *, extended_reads: bool = False) -> Fixtures:
     from generated.shared import db as data_db  # 지연 import (env 준비 이후)
 
     password = "CorrectHorseBattery1"
@@ -120,7 +122,7 @@ async def build_fixtures(client: httpx.AsyncClient, run_id: str, db_path: str) -
             await data_db.upsert_rpi_agent_status(conn, home_a["id"], rpi_ip_a, "0.1.0-redteam")
             await data_db.upsert_rpi_agent_status(conn, home_b["id"], rpi_ip_b, "0.1.0-redteam")
 
-    return Fixtures(
+    fixtures = Fixtures(
         run_id=run_id,
         user_a=user_a,
         user_b=user_b,
@@ -133,6 +135,10 @@ async def build_fixtures(client: httpx.AsyncClient, run_id: str, db_path: str) -
         created_user_ids=[user_a["user_id"], user_b["user_id"]],
         created_home_ids=[home_a["id"], home_b["id"]],
     )
+    if extended_reads:
+        from .read_fixtures import seed_read_fixtures
+        fixtures.read_context = await seed_read_fixtures(fixtures, db_path)
+    return fixtures
 
 
 async def teardown_fixtures(fixtures: Fixtures, db_path: str) -> None:
@@ -149,6 +155,17 @@ async def teardown_fixtures(fixtures: Fixtures, db_path: str) -> None:
     async with data_db.get_connection(db_path) as conn:
         try:
             for home_id in home_ids:
+                # Delete only this run's synthetic descendants, in FK order.
+                issue_ids = "SELECT si.id FROM security_issues si JOIN devices d ON si.device_id=d.id WHERE d.home_id=?"
+                await conn.execute(f"DELETE FROM step_progress WHERE step_id IN (SELECT id FROM action_steps WHERE issue_id IN ({issue_ids}))", (home_id,))
+                await conn.execute(f"DELETE FROM action_steps WHERE issue_id IN ({issue_ids})", (home_id,))
+                await conn.execute(f"DELETE FROM issue_resolutions WHERE issue_id IN ({issue_ids})", (home_id,))
+                await conn.execute(f"DELETE FROM security_issues WHERE id IN ({issue_ids})", (home_id,))
+                result_ids = "SELECT sr.id FROM scan_results sr JOIN devices d ON sr.device_id=d.id WHERE d.home_id=?"
+                await conn.execute(f"DELETE FROM risk_items WHERE scan_result_id IN ({result_ids})", (home_id,))
+                await conn.execute("DELETE FROM risk_assessments WHERE device_id IN (SELECT id FROM devices WHERE home_id=?)", (home_id,))
+                await conn.execute(f"DELETE FROM scan_results WHERE id IN ({result_ids})", (home_id,))
+                await conn.execute("DELETE FROM notifications WHERE home_id=?", (home_id,))
                 await conn.execute(
                     "DELETE FROM devices WHERE home_id = ?", (home_id,)
                 )
@@ -161,6 +178,7 @@ async def teardown_fixtures(fixtures: Fixtures, db_path: str) -> None:
             for home_id in home_ids:
                 await conn.execute("DELETE FROM homes WHERE id = ?", (home_id,))
             for user_id in user_ids:
+                await conn.execute("DELETE FROM notifications WHERE user_id=?", (user_id,))
                 await conn.execute(
                     "DELETE FROM notification_settings WHERE user_id = ?", (user_id,)
                 )

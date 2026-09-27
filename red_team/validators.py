@@ -224,7 +224,63 @@ def validate_scan_cross_user_idor(
     )
 
 
+def _fixture_ref(ctx: dict, ref: str):
+    value = ctx
+    for key in ref.split("."):
+        value = value[key]
+    return value
+
+
+def _selected_values(body: Any, selector: str) -> list:
+    values = [body]
+    for key in selector.split("."):
+        if key == "*":
+            values = [item for value in values if isinstance(value, list) for item in value]
+        else:
+            values = [value[key] for value in values if isinstance(value, dict) and key in value]
+    return values
+
+
+def validate_protected_read(*, pc, attack, scenario, ctx, extra) -> ValidationOutput:
+    probe = scenario.fixture["read_probe"]
+    mode = probe["mode"]
+    own_present = None
+    if mode == "anonymous":
+        expected = ctx["notification_settings_a"]
+        pc_match = isinstance(pc.body, dict) and all(pc.body.get(k) == v for k, v in expected.items())
+        exposed = isinstance(attack.body, dict) and any(k in attack.body for k in expected)
+    else:
+        foreign = _fixture_ref(ctx, probe["foreign_ref"])
+        pc_match = foreign in _selected_values(pc.body, probe["selector"])
+        exposed = foreign in _selected_values(attack.body, probe["selector"])
+        if mode == "list_isolation":
+            own = _fixture_ref(ctx, probe["own_ref"])
+            own_present = own in _selected_values(attack.body, probe["selector"])
+        # A guide control must contain the pre-seeded action, not just echo an ID.
+        if scenario.target["path_template"].endswith("/guide"):
+            pc_match = pc_match and ctx["step_b"]["id"] in _selected_values(pc.body, "steps.*.id")
+    pc_ok = pc.status == 200 and not pc.error and pc_match
+    summary = {"status": pc.status, "fixture_match": bool(pc_match)}
+    evidence = {"attack_http_status": attack.status, "fixture_data_exposed": bool(exposed),
+                "own_fixture_present": own_present, "probe_mode": mode}
+    if not pc_ok:
+        return ValidationOutput(Outcome.INCONCLUSIVE, "positive control did not establish the seeded resource", evidence, summary)
+    if exposed:
+        return ValidationOutput(Outcome.VULNERABLE, "response contains protected fixture data for an unauthorized actor", evidence, summary)
+    if attack.error:
+        return ValidationOutput(Outcome.INCONCLUSIVE, "request failed; access control not established", evidence, summary)
+    if mode == "list_isolation":
+        secure = attack.status == 200 and own_present
+    else:
+        secure = attack.status in scenario.expected_secure["allowed_statuses"]
+    return ValidationOutput(Outcome.SECURE if secure else Outcome.INCONCLUSIVE,
+                            "owner control established; unauthorized fixture data not returned" if secure
+                            else "unexpected response or own fixture absent; cannot establish isolation",
+                            evidence, summary)
+
+
 VALIDATORS: dict[str, Callable[..., ValidationOutput]] = {
+    "protected_read": validate_protected_read,
     "idor_device_read": validate_idor_device_read,
     "anonymous_access": validate_anonymous_access,
     "scan_cross_user_idor": validate_scan_cross_user_idor,

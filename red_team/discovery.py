@@ -131,7 +131,8 @@ def discover(source_root: Path) -> dict:
                 if name(call.func).rsplit(".", 1)[-1] in {"Depends", "Security"} and call.args:
                     targets.append(resolve(module, name(call.args[0])))
                 for target in targets:
-                    edge = {"caller": symbol, "callee": target, "file": modules[module][2], "line": call.lineno}
+                    edge = {"caller": symbol, "callee": target, "call_name": name(call.func),
+                            "file": modules[module][2], "line": call.lineno}
                     edges.append(edge)
                     leaf = target.rsplit(".", 1)[-1]
                     if leaf.startswith("require_") or leaf == "get_current_user":

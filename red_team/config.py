@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 # ---------------------------------------------------------------------------
 # 허용 목록: 시나리오가 공격/대조군으로 요청할 수 있는 (method, path_template).
-# 이 3개만 실행 대상이다. 여기에 없는 대상은 PolicyGate 가 BLOCKED_BY_POLICY 로
+# 명시적으로 승인된 대상만 실행한다. 여기에 없는 대상은 PolicyGate 가 BLOCKED_BY_POLICY 로
 # 막고 실행하지 않는다. (fixture 준비용 signup/login/home/device 생성 경로는
 # 시나리오 '대상'이 아니라 준비 인프라이므로 이 목록과 별개다 — §7 참조.)
 # ---------------------------------------------------------------------------
@@ -32,6 +32,19 @@ ALLOWED_TARGETS: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/devices/{device_id}"),
         ("GET", "/api/users/me"),
         ("POST", "/api/homes/{home_id}/scans"),
+        # 2026-09-27: discovered, non-network read checks approved by the user.
+        ("GET", "/api/devices/{device_id}/risk-items"),
+        ("GET", "/api/homes"),
+        ("GET", "/api/homes/{home_id}/agent-status"),
+        ("GET", "/api/homes/{home_id}/devices"),
+        ("GET", "/api/homes/{home_id}/scans"),
+        ("GET", "/api/homes/{home_id}/security-issues"),
+        ("GET", "/api/scans/{scan_id}"),
+        ("GET", "/api/security-issues/{issue_id}"),
+        ("GET", "/api/security-issues/{issue_id}/guide"),
+        ("GET", "/api/security-issues/{issue_id}/resolution"),
+        ("GET", "/api/notifications"),
+        ("GET", "/api/users/me/notification-settings"),
     }
 )
 

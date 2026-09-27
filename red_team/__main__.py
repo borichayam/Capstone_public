@@ -1,7 +1,7 @@
 """Red Team CLI 진입점.
 
 실행:
-    python -m red_team                     # 세 시나리오 실행 + 보고서 생성
+    python -m red_team                     # 코드 분석 + 승인 범위 내 검증 + 보고서
     python -m red_team --report-dir DIR    # 보고서 출력 경로 지정
 
 종료 코드는 실행 성공(정상 완료) 기준으로 0 이다 — VULNERABLE 발견은 "실행 실패"가
@@ -18,6 +18,10 @@ import pathlib
 import sys
 import tempfile
 from contextlib import contextmanager
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+    __package__ = "red_team"
 
 from .config import RedTeamConfig, ensure_test_env, new_run_id
 from .orchestrator import run

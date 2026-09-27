@@ -1,7 +1,7 @@
 """Red Team Orchestrator — 시나리오 로드→정책 게이트→대조군/공격 실행→판정→보고.
 
-처리 흐름(설계서 §2, 1차 범위): 미리 정의한 세 시나리오를 일반 코드로 실행하고
-규칙 기반으로 판정한다. 무인 LLM 호출·재계획은 없다.
+CLI는 소스 분석으로 생성한 plan을 전달한다. 기존 라이브러리 호출은 고정 시나리오를
+유지한다. 두 모드 모두 승인 범위 검사 후 규칙 기반으로 판정하며 무인 LLM 호출은 없다.
 
 실행 제한(설계서 §7)은 코드로 강제한다: base_url 허용 목록 하드 중단, 시나리오별
 허용 목록 검사, 요청 수/타임아웃 제한, 리디렉션 미추종, 테스트 전용 임시 DB,
@@ -218,10 +218,16 @@ async def run(config: RedTeamConfig | None = None, *, plan=None) -> tuple[list[S
         # Verify the source evidence describes the actual in-process app, not a stale
         # OpenAPI file or an unmounted/renamed decorator. Fail closed on mismatches.
         source_root = pathlib.Path(__file__).resolve().parents[1] / "generated"
+        try:
+            from fastapi.routing import iter_route_contexts
+        except ImportError:  # Older FastAPI stores flattened APIRoute objects.
+            runtime_routes = list(app.routes)
+        else:
+            runtime_routes = list(iter_route_contexts(app.routes))
         verified = []
         for scenario in scenarios:
             evidence = scenario.source_evidence
-            matches = [r for r in app.routes if getattr(r, "path", None) == scenario.target["path_template"]
+            matches = [r for r in runtime_routes if getattr(r, "path", None) == scenario.target["path_template"]
                        and scenario.target["method"] in getattr(r, "methods", set())]
             valid = len(matches) == 1
             if valid:
@@ -248,7 +254,8 @@ async def run(config: RedTeamConfig | None = None, *, plan=None) -> tuple[list[S
     ) as client:
         executor = HttpExecutor(client, config.limits)
         try:
-            fixtures = await build_fixtures(client, run_id, db_path)
+            fixtures = await build_fixtures(client, run_id, db_path,
+                                            extended_reads=any(s.validator == "protected_read" for s in scenarios))
             for scenario in scenarios:
                 result = await _run_one(
                     scenario,

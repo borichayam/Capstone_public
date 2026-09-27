@@ -16,4 +16,7 @@ JSON·Markdown 보고서로 남긴다.
 - 무인 LLM 호출·자동 패치·재검증 루프·입력 변형은 이번 범위 아님.
 """
 
-__all__ = ["config", "schemas", "policy", "executor", "validators", "reporter", "orchestrator"]
+__all__ = [
+    "config", "schemas", "policy", "executor", "validators", "reporter",
+    "discovery", "planner", "read_adapters", "read_fixtures", "orchestrator",
+]

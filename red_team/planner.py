@@ -4,13 +4,14 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .config import RedTeamConfig
 from .discovery import discover
 from .policy import PolicyGate
 from .schemas import Scenario
+from .read_adapters import READ_ADAPTERS, build_read_scenario
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "generated"
 # Adapters encode fixture identity and evidence-based validation, not discovery order.
@@ -48,17 +49,22 @@ def build_plan(config: RedTeamConfig, source_root: Path = SOURCE_ROOT) -> Discov
                      "status": "PLANNED", "reason": "approved fixture/validator adapter available"}
         if not decision.allowed:
             candidate.update(status="BLOCKED_BY_POLICY", reason=decision.reason)
-        elif key not in ADAPTERS:
+        elif key not in ADAPTERS and not (key[0] == "GET" and key[1] in READ_ADAPTERS):
             candidate.update(status="GENERATION_FAILED", reason="no approved fixture/validator adapter")
         elif route["method"] == "POST" and not any(
             e["caller"] == route["function"] and e["callee"] == "generated.api.dependencies.trigger_rpi_scan"
+            and e["call_name"] == "trigger_rpi_scan"
+            and route["function"].rpartition(".")[0] == "generated.api.routers.scan"
             for e in route["edges"]
         ):
             candidate.update(status="GENERATION_FAILED", reason="scanner dispatch mock seam not recognized")
         else:
             # Use shipped adapters; an untrusted scenario directory cannot generate requests.
-            adapter_path = Path(__file__).parent / "scenarios" / ADAPTERS[key]
-            scenario = Scenario.from_dict(json.loads(adapter_path.read_text(encoding="utf-8")))
+            if key in ADAPTERS:
+                adapter_path = Path(__file__).parent / "scenarios" / ADAPTERS[key]
+                scenario = Scenario.from_dict(json.loads(adapter_path.read_text(encoding="utf-8")))
+            else:
+                scenario = build_read_scenario(key[1])
             scenario = copy.deepcopy(scenario)
             scenario.source_evidence = route
             scenario.hypothesis = (
@@ -82,5 +88,6 @@ def build_plan(config: RedTeamConfig, source_root: Path = SOURCE_ROOT) -> Discov
     report = {"mode": "discovery", **surface, "candidates": candidates,
               "missing_allowed_targets": missing, "execution_order": [s.scenario_id for s in selected],
               "execution_started": False}
-    report["plan_hash"] = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()
+    hash_input = {"analysis": report, "scenarios": [asdict(s) for s in selected]}
+    report["plan_hash"] = hashlib.sha256(json.dumps(hash_input, sort_keys=True).encode()).hexdigest()
     return DiscoveryPlan(selected, report)
