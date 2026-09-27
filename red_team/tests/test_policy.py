@@ -31,7 +31,7 @@ def test_allowed_target_passes():
 
 def test_unlisted_target_is_blocked():
     gate = PolicyGate(RedTeamConfig())
-    decision = gate.check_target("DELETE", "/api/users/me")
+    decision = gate.check_target("POST", "/api/not-a-discovered-route")
     assert decision.allowed is False
 
 

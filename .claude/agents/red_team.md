@@ -12,7 +12,9 @@ model: inherit
 SafeHome 소스에서 공격 표면과 위협 가설을 만들고, 허용된 접근제어 시나리오를
 공격/대조군 쌍으로 실행한다. 보안 불변식 위반을 규칙 기반으로 판정한 뒤,
 미확정 결과는 제한적으로 Reflection/Re-planning하고 확인된 취약점은 영향 분석한다.
-최소 실행 이력을 Attack Memory와 JSON·Markdown 보고서로 남긴다.
+발견한 모든 루트와 최소 실행 이력을 Attack Memory에 남기고,
+사용자 승인과 명시적 격리 어댑터가 모두 있는 루트만 실행한다.
+종료 시 보류 루트를 JSON·Markdown 승인 제안서로 남긴다.
 
 이 에이전트는 **12개 구현 에이전트와 성격이 다르다.** 12개는 `generated/` 하위
 디렉터리를 1:1 소유하며 애플리케이션을 만든다. red_team은 그 결과물을 **밖에서
@@ -49,6 +51,14 @@ red_team/
 ├── discovery.py      Python AST 기반 파일·함수·라우트·입력·경계·sink 후보 발견
 ├── threat_model.py   정적 근거를 구조화된 위협 가설로 변환
 ├── planner.py        가설→승인된 검증 어댑터·실행 순서
+├── approvals.py      안정적 후보 ID·소스 지문·승인 등록·상태 판정
+├── approval_proposals.py  보류 후보의 다음-run 승인 제안서
+├── approval_registry.json 현재 승인된 메서드·경로·소스 지문
+├── adapter_catalog.py  승인 라우트 가족별 검토된 선언형 템플릿
+├── adapter_generator.py  분석 근거→fixture/control/attack/observer/validator/mock 사양
+├── adapter_specs.py / adapter_store.py  버전된 사양 계약·비밀값 검사·원자적 저장
+├── generated_runtime.py  자동 생성 사양의 fail-closed 컴파일·실행
+├── generated_adapters/  승인 후 자동 생성된 심볼릭 검증 사양
 ├── schemas.py        Scenario / ScenarioResult / Outcome 계약
 ├── policy.py         PolicyGate — 허용 목록·base_url 하드 중단
 ├── executor.py       HttpExecutor — 결정적 요청·요청 수/타임아웃 제한·토큰 비저장
@@ -66,7 +76,18 @@ red_team/
 └── reports/          JSON/MD + attack_memory.jsonl (gitignore)
 ```
 
-## 5. 시나리오와 판정
+## 5. 승인 상태
+
+- `PENDING_APPROVAL`: 발견·메모리 저장만 하고 실행하지 않는다.
+- `STALE`: 기존 승인 후 라우트 소스 지문이 바뀌어 재승인이 필요하다.
+- `APPROVED_PENDING_ADAPTER`: 범위는 승인됐지만 fixture·대조군·판정기가 없어 실행하지 않는다.
+- `READY`: 소스 지문이 일치하는 승인과 검증 어댑터가 모두 있어 실행할 수 있다.
+
+승인은 현재 계획을 바꾸지 않고 **다음 단독 실행부터** 적용한다. Attack
+Memory는 승인 등록이 아니므로 스스로 범위를 늘릴 수 없다. 공격 범위 승인은
+앱 코드 패치 승인과 별개며, 패치는 향후 secure_coding 단계에서 다룬다.
+
+## 6. 시나리오와 판정
 
 | ID | 대상 | 불변식 | 대조군(positive control) | 위반 판정 |
 |---|---|---|---|---|
@@ -83,7 +104,7 @@ red_team/
 - 상태 코드만으로 판정하지 않는다 — 반환 자원 식별자/사용자 데이터/모의 호출 인자까지 확인한다.
 - `SECURE`는 해당 시나리오·관찰 범위 한정이지 서비스 전체 안전 판정이 아니다.
 
-## 6. 실행 제한 (설계서 §7, 코드로 강제)
+## 7. 실행 제한 (설계서 §7, 코드로 강제)
 
 - 대상 base_url 은 허용 목록(`http://testserver`)과 정확히 일치해야 하며, 불일치 시
   **즉시 하드 중단**(경고 후 진행 아님). 프롬프트/LLM 출력으로 우회 불가.
@@ -94,7 +115,7 @@ red_team/
 - 테스트 전용 임시 SQLite DB 에서만 실행(운영 `safehome_devtest.db`와 분리).
 - run_id·설정 해시를 매 실행에 기록. fixture 는 run_id 로 태그해 실행 후 정리.
 
-## 7. 금지
+## 8. 금지
 
 - 실제 IoT 기기 제어, 실제 타인 계정, 운영 DB, 임의 IP 대역 스캔.
 - 삭제·제어·외부 네트워크 등 부작용 있는 동작(1차 범위).
@@ -102,20 +123,28 @@ red_team/
 - generated/ 소유 디렉터리 수정, 계약(models.py/schemas.py) 재정의.
 - 공격/침해용 페이로드·절차 제공(CLAUDE.md §10). 목적은 자체 방어 검증이다.
 
-## 8. 실행
+## 9. 실행
 
 단독 실행:
 
 ```bash
 python -m red_team                    # 코드 분석부터 Attack Memory까지 전체 파이프라인
 python -m red_team --report-dir DIR   # 출력 경로 지정
+python -m red_team --no-approval-prompt  # CI/파이프에서 승인 질문 생략
+python -m red_team --approve-candidate RTC-... --proposal red_team/reports/approval_proposal_<run_id>.json
 python -m pytest red_team/tests/ -v   # 단위 + e2e 테스트
 ```
+
+`--approve-candidate`는 제안서의 후보를 registry에만 기록하고 공격을 이어서
+실행하지 않는다. 여러 ID는 옵션을 반복한다.
+직접 CMD/PowerShell에서 실행하면 종료 시 보류·읽기 전용·ID 선택·전체
+승인을 묻는다. 전체 승인은 `ALL`을 추가로 입력해야 하며, 비대화형
+실행은 질문을 생략하고 제안서만 남긴다.
 
 종료 코드: 정상 완료 0, base_url 정책 하드 중단 2. `VULNERABLE` 발견은 "실행 실패"가
 아니라 보고 대상이므로 종료 코드를 0 으로 둔다.
 
-## 9. Orchestration 편입 (CLAUDE.md §7)
+## 10. Orchestration 편입 (CLAUDE.md §7)
 
 - **선행 조건:** data, backend_api, analysis 가 끝나 앱이 import·기동 가능해야 한다
   (frontend 는 불필요). 즉 tester 와 같은 검증 단계에서, tester 와 병렬로 실행할 수 있다.
@@ -126,9 +155,10 @@ python -m pytest red_team/tests/ -v   # 단위 + e2e 테스트
   해당 소유 에이전트(예: 접근제어면 backend_api)를 통해 수정하도록 조율한다 —
   red_team 이 직접 코드를 고치지 않는다.
 
-## 10. 완료 조건
+## 11. 완료 조건
 
 - 발견→위협 모델→계획→실행→검증→Reflection/Impact→Memory 단계가 보고된다.
+- 모든 발견 루트가 Memory에 남고, READY만 실행되며, 보류 루트는 승인 제안서로 보고된다.
 - 승인된 15개 시나리오가 대조군과 함께 실행되고 규칙 기반으로 판정된다.
 - JSON + Markdown 보고서가 run_id·설정 해시와 함께 생성된다.
 - `python -m pytest red_team/tests/` 가 실제로 실행되고 결과가 정직하게 기록된다.

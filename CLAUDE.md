@@ -82,7 +82,7 @@ guide와 chatbot은 별도 Agent다. 하나가 다른 하나를 겸하지 않는
 | Agent | 역할 |
 |---|---|
 | security_orchestrator | 구현 계층 밖에서 보안 파이프라인·보고·향후 secure_coding 연계를 조율 (`security/` 문서 소유) |
-| red_team | 코드 분석 기반 공격 표면·위협 모델·승인된 공격 실행·판정·Reflection·영향 분석·Attack Memory (`red_team/` 소유, generated/ read-only) |
+| red_team | 코드 분석 기반 공격 표면·위협 모델·Attack Memory·승인 상태·격리 공격 실행·판정·Reflection·영향 분석 (`red_team/` 소유, generated/ read-only) |
 
 ## 4. Agent 책임 경계
 
@@ -145,7 +145,7 @@ planner → data → backend_api ──────────────→ f
                      github_backup
 ```
 
-security_orchestrator는 tester와 같은 검증 단계에서 시작해 red_team 실행과 산출물을 조율한다. 앱이 import·기동 가능하면(data·backend_api·analysis 완료) 되고 frontend는 필요 없다. red_team의 JSON/MD 보고서와 Attack Memory는 `red_team/reports/`(gitignore)에 남는다. `VULNERABLE` 발견은 security_orchestrator가 reviewer/사용자에게 전달하고 해당 소유 에이전트를 통한 수정을 조율한다. red_team과 security_orchestrator는 코드를 자동 패치하지 않으며 12개 에이전트 Final Gate 산출물이나 github_backup 대상이 아니다.
+security_orchestrator는 tester와 같은 검증 단계에서 시작해 red_team 실행과 산출물을 조율한다. 앱이 import·기동 가능하면(data·backend_api·analysis 완료) 되고 frontend는 필요 없다. red_team의 JSON/MD 보고서와 Attack Memory는 `red_team/reports/`(gitignore)에 남는다. 발견한 모든 루트를 Memory에 남겨도 승인 registry와 격리 어댑터가 모두 있는 `READY`만 실행한다. 종료 시 보류 루트의 승인 제안서를 사용자에게 제시하고, 선택한 승인은 다음 run에서부터만 적용한다. 공격 범위 승인은 앱 코드 패치 승인이 아니다. `VULNERABLE` 발견은 security_orchestrator가 reviewer/사용자에게 전달하고 해당 소유 에이전트를 통한 수정을 조율한다. red_team과 security_orchestrator는 코드를 자동 패치하지 않으며 12개 에이전트 Final Gate 산출물이나 github_backup 대상이 아니다.
 
 frontend는 backend_api가 끝나면 rpi_scanner→analysis→guide/chatbot 체인과 병렬로 시작할 수 있고, guide와 chatbot 결과가 나오는 대로 붙여나간다. guide나 chatbot이 다 끝나기를 기다렸다가 frontend를 시작할 필요는 없다 — API 계약만 있으면 된다.
 

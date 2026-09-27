@@ -19,5 +19,7 @@ JSON·Markdown 보고서로 남긴다.
 __all__ = [
     "config", "schemas", "policy", "executor", "validators", "reporter",
     "discovery", "threat_model", "planner", "read_adapters", "read_fixtures",
-    "reflection", "impact", "memory", "pipeline", "orchestrator",
+    "reflection", "impact", "memory", "approvals", "approval_proposals",
+    "adapter_catalog", "adapter_specs", "adapter_generator", "adapter_store",
+    "generated_runtime", "pipeline", "orchestrator",
 ]

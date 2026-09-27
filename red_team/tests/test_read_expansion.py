@@ -20,13 +20,15 @@ def validate(path, pc, attack, ctx):
 
 def test_approved_expansion_has_adapters_and_preserves_non_read_exclusions():
     plan = build_plan(RedTeamConfig())
-    assert len(ALLOWED_TARGETS) == 15
-    assert {(s.target["method"], s.target["path_template"]) for s in plan.scenarios} == ALLOWED_TARGETS
+    assert len(ALLOWED_TARGETS) == 36
+    assert len(plan.scenarios) == 17
+    assert {(s.target["method"], s.target["path_template"]) for s in plan.scenarios} <= ALLOWED_TARGETS
     assert len(READ_ADAPTERS) == 12
-    assert sum(c["status"] == "BLOCKED_BY_POLICY" for c in plan.report["candidates"]) == 22
+    assert sum(c["status"] == "APPROVED_PENDING_ADAPTER" for c in plan.report["candidates"]) == 20
     for key in (("DELETE", "/api/users/me"), ("POST", "/api/chatbot/messages"),
                 ("POST", "/api/rpi/scan"), ("POST", "/scan")):
-        assert key not in ALLOWED_TARGETS
+        assert key in ALLOWED_TARGETS
+        assert all((s.target["method"], s.target["path_template"]) != key for s in plan.scenarios)
 
 
 @pytest.mark.parametrize("status,body,expected", [

@@ -20,6 +20,9 @@ import tempfile
 import uuid
 from dataclasses import dataclass, field
 
+from .approvals import REGISTRY_PATH, approved_targets
+from .adapter_store import DEFAULT_ADAPTER_DIR
+
 # ---------------------------------------------------------------------------
 # 허용 목록: 시나리오가 공격/대조군으로 요청할 수 있는 (method, path_template).
 # 명시적으로 승인된 대상만 실행한다. 여기에 없는 대상은 PolicyGate 가 BLOCKED_BY_POLICY 로
@@ -27,26 +30,7 @@ from dataclasses import dataclass, field
 # 시나리오 '대상'이 아니라 준비 인프라이므로 이 목록과 별개다 — §7 참조.)
 # ---------------------------------------------------------------------------
 
-ALLOWED_TARGETS: frozenset[tuple[str, str]] = frozenset(
-    {
-        ("GET", "/api/devices/{device_id}"),
-        ("GET", "/api/users/me"),
-        ("POST", "/api/homes/{home_id}/scans"),
-        # 2026-09-27: discovered, non-network read checks approved by the user.
-        ("GET", "/api/devices/{device_id}/risk-items"),
-        ("GET", "/api/homes"),
-        ("GET", "/api/homes/{home_id}/agent-status"),
-        ("GET", "/api/homes/{home_id}/devices"),
-        ("GET", "/api/homes/{home_id}/scans"),
-        ("GET", "/api/homes/{home_id}/security-issues"),
-        ("GET", "/api/scans/{scan_id}"),
-        ("GET", "/api/security-issues/{issue_id}"),
-        ("GET", "/api/security-issues/{issue_id}/guide"),
-        ("GET", "/api/security-issues/{issue_id}/resolution"),
-        ("GET", "/api/notifications"),
-        ("GET", "/api/users/me/notification-settings"),
-    }
-)
+ALLOWED_TARGETS: frozenset[tuple[str, str]] = approved_targets()
 
 # 허용된 대상 base_url. ASGI 테스트 트랜스포트의 base_url 과 정확히 일치해야 한다.
 # 이 값과 다른 대상이 지정되면 orchestrator 가 하드 중단한다(경고 후 진행 아님).
@@ -66,8 +50,10 @@ class Limits:
 @dataclass(frozen=True)
 class RedTeamConfig:
     base_url: str = "http://testserver"
-    allowed_targets: frozenset[tuple[str, str]] = ALLOWED_TARGETS
+    allowed_targets: frozenset[tuple[str, str]] | None = None
     allowed_base_urls: frozenset[str] = ALLOWED_BASE_URLS
+    approval_registry_path: pathlib.Path = REGISTRY_PATH
+    generated_adapters_dir: pathlib.Path = DEFAULT_ADAPTER_DIR
     limits: Limits = field(default_factory=Limits)
     follow_redirects: bool = False  # 설계서 §7: 리디렉션 기본 미추종
     scenarios_dir: pathlib.Path = field(
@@ -77,11 +63,15 @@ class RedTeamConfig:
         default_factory=lambda: pathlib.Path(__file__).resolve().parent / "reports"
     )
 
+    def __post_init__(self) -> None:
+        if self.allowed_targets is None:
+            object.__setattr__(self, "allowed_targets", approved_targets(self.approval_registry_path))
+
     def config_hash(self) -> str:
         """재현성 로그용 결정적 설정 해시(설계서 §7)."""
         payload = {
             "base_url": self.base_url,
-            "allowed_targets": sorted(list(self.allowed_targets)),
+            "allowed_targets": sorted(list(self.allowed_targets or ())),
             "allowed_base_urls": sorted(self.allowed_base_urls),
             "limits": {
                 "max_requests_per_scenario": self.limits.max_requests_per_scenario,

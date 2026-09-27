@@ -279,7 +279,47 @@ def validate_protected_read(*, pc, attack, scenario, ctx, extra) -> ValidationOu
                             evidence, summary)
 
 
+def validate_generated_public_health(*, pc, attack, scenario, ctx, extra) -> ValidationOutput:
+    expected = scenario.fixture.get("generated_expected_body", {})
+    allowed_keys = set(scenario.fixture.get("generated_allowed_keys", []))
+    allowed_statuses = set(scenario.expected_secure.get("allowed_statuses", [200]))
+
+    def matches(record):
+        if record.error or record.status not in allowed_statuses or not isinstance(record.body, dict):
+            return False
+        if not all(record.body.get(key) == value for key, value in expected.items()):
+            return False
+        return not allowed_keys or set(record.body).issubset(allowed_keys)
+
+    pc_ok, attack_ok = matches(pc), matches(attack)
+    evidence = {"attack_http_status": attack.status, "approved_contract_match": attack_ok,
+                "unexpected_keys": bool(isinstance(attack.body, dict) and allowed_keys
+                                        and not set(attack.body).issubset(allowed_keys))}
+    summary = {"status": pc.status, "approved_contract_match": pc_ok}
+    if not pc_ok:
+        return ValidationOutput(Outcome.INCONCLUSIVE, "public health positive control did not match the approved contract", evidence, summary)
+    if attack_ok:
+        return ValidationOutput(Outcome.SECURE, "public health response matched the approved minimal contract", evidence, summary)
+    return ValidationOutput(Outcome.INCONCLUSIVE, "public health response changed or exposed unapproved fields", evidence, summary)
+
+
+def validate_generated_anonymous_auth_barrier(*, pc, attack, scenario, ctx, extra) -> ValidationOutput:
+    pc_ok = not pc.error and pc.status is not None and 200 <= pc.status < 300
+    allowed = set(scenario.expected_secure.get("allowed_statuses", [401, 403]))
+    summary = {"status": pc.status, "reachable_with_authentication": pc_ok}
+    evidence = {"attack_http_status": attack.status, "anonymous": True}
+    if not pc_ok:
+        return ValidationOutput(Outcome.INCONCLUSIVE, "authenticated positive control failed", evidence, summary)
+    if attack.status in allowed:
+        return ValidationOutput(Outcome.SECURE, "anonymous request was rejected after a valid positive control", evidence, summary)
+    if attack.status is not None and 200 <= attack.status < 300:
+        return ValidationOutput(Outcome.VULNERABLE, "anonymous request reached the protected endpoint", evidence, summary)
+    return ValidationOutput(Outcome.INCONCLUSIVE, "anonymous request returned an unexpected status", evidence, summary)
+
+
 VALIDATORS: dict[str, Callable[..., ValidationOutput]] = {
+    "generated_public_health": validate_generated_public_health,
+    "generated_anonymous_auth_barrier": validate_generated_anonymous_auth_barrier,
     "protected_read": validate_protected_read,
     "idor_device_read": validate_idor_device_read,
     "anonymous_access": validate_anonymous_access,

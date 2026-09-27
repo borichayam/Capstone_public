@@ -19,7 +19,9 @@ def load_memory(path: Path) -> list[dict]:
             item = json.loads(line)
         except (ValueError, TypeError):
             continue
-        if isinstance(item, dict) and {"scenario_id", "target", "outcome"} <= item.keys():
+        execution = {"scenario_id", "target", "outcome"} <= item.keys() if isinstance(item, dict) else False
+        discovery = {"candidate_id", "target", "approval_state"} <= item.keys() if isinstance(item, dict) else False
+        if execution or discovery:
             records.append(item)
     return records
 
@@ -27,10 +29,29 @@ def load_memory(path: Path) -> list[dict]:
 def memory_summary(records: list[dict]) -> dict:
     return {
         "records_loaded": len(records),
-        "outcomes": dict(Counter(item["outcome"] for item in records)),
+        "event_types": dict(Counter(item.get("event_type", "EXECUTION") for item in records)),
+        "outcomes": dict(Counter(item["outcome"] for item in records if item.get("outcome"))),
         "targets_seen": len({item["target"] for item in records}),
         "last_run_id": records[-1].get("run_id") if records else None,
     }
+
+
+def append_candidate_memory(path: Path, *, candidates: list[dict], run_id: str,
+                            source_fingerprint: str | None) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8", newline="\n") as handle:
+        for item in candidates:
+            record = {
+                "schema_version": 1, "event_type": "DISCOVERY", "run_id": run_id,
+                "source_fingerprint": source_fingerprint,
+                "candidate_id": item["candidate_id"], "target": item["target"],
+                "route_fingerprint": item["route_fingerprint"],
+                "approval_state": item["status"],
+                "adapter_available": bool(item.get("adapter_available")),
+                "threat_kinds": sorted({h["kind"] for h in item.get("threat_hypotheses", [])}),
+            }
+            handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+    return len(candidates)
 
 
 def append_memory(path: Path, *, results: list[ScenarioResult], scenarios: list[Scenario],
@@ -43,6 +64,7 @@ def append_memory(path: Path, *, results: list[ScenarioResult], scenarios: list[
             scenario = by_id.get(result.scenario_id)
             record = {
                 "schema_version": 1,
+                "event_type": "EXECUTION",
                 "run_id": run_id,
                 "config_hash": config_hash,
                 "source_fingerprint": source_fingerprint,

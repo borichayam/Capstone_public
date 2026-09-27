@@ -9,9 +9,12 @@
 ### 0.1 현재 구현 단계
 
 초기 3개 고정 시나리오 단계에서 확장됐다. 현재 기본 실행은 Python AST 기반 공격
-표면 발견, 규칙 기반 위협 모델, 승인된 15개 검증 계획, 정책 게이트, 대조군/공격,
+표면 발견, 규칙 기반 위협 모델, 승인 registry와 자동 어댑터 사양 생성,
+정책 게이트, 대조군/공격,
 결과 검증, 미확정 결과의 bounded Reflection/Re-planning(최대 1회), 확인된 취약점의
-영향 분석, 최소 Attack Memory 저장을 수행한다. 아래에서 "첫 버전"이라고 표시된
+영향 분석, 모든 발견·실행의 최소 Attack Memory 저장을 수행한다. 미승인
+루트는 보류하고 종료 시 승인 제안서를 만들며, 승인은 다음 run에서부터 적용한다.
+아래에서 "첫 버전"이라고 표시된
 설명과 3개 핵심 시나리오는 설계의 역사와 판정 예시이며 현재 전체 범위를 제한하지 않는다.
 무인 LLM 호출, 자동 패치, 운영 대상 공격은 여전히 범위 밖이다.
 
@@ -49,7 +52,9 @@ Red Teaming Agent는 실행 중인 SafeHome 서비스에 **공격 가설을 세�
 flowchart TD
     A[OpenAPI와 허용 대상 읽기] --> B[공격 표면 추출]
     B --> C[가설과 시나리오 생성]
-    C --> D[스키마 및 범위 검사]
+    C --> H[사용자 승인]
+    H --> I[fixture/control/attack/observer/validator/mock 사양 자동 생성]
+    I --> D[스키마·소스 지문·런타임 안전성 검사]
     D --> E[결정적 HTTP 실행]
     E --> F[규칙 기반 결과 검증]
     F --> G[증거와 보고서 저장]
@@ -64,16 +69,20 @@ flowchart TD
 |---|---|---|---|
 | `AttackSurfaceDiscovery` | OpenAPI(`generated/api/openapi.json`), 테스트 설정 | 메서드·경로·파라미터·인증 요구 목록 | 규칙 기반 |
 | `ThreatModeler` | 공격 표면, 서비스 정책 | 공격 가설과 관련 보안 불변식 | 규칙 기반 구현 |
-| `ScenarioPlanner` | 가설, 테스트 fixture | 구조화된 시나리오 | 승인된 어댑터 기반 구현 |
+| `ScenarioPlanner` | 가설, 승인 registry, 테스트 fixture | 후보 상태와 구조화된 시나리오 | `READY`만 실행 계획 |
+| `ApprovalRegistry` | 메서드·경로·소스 지문 | 승인/신선도 상태 | 다음 run 적용 |
+| `ApprovalProposal` | 보류 후보, sink, 어댑터 유무 | JSON·Markdown 승인 제안서 | 앱 코드 수정 없음 |
+| `AdapterCatalog/Generator` | 승인 후보, 소스·위협 근거 | 심볼릭 fixture/control/attack/observer/validator/mock 사양 | 검토된 템플릿, 임의 코드 생성 없음 |
+| `GeneratedAdapterRuntime` | 저장된 사양, 격리 capability | `READY` 시나리오 또는 구체적 보류 사유 | fail-closed |
 | `PolicyGate` | 시나리오, 실행 설정 | 허용 또는 거부와 이유 | 규칙 기반 |
 | `HttpExecutor` | 허용된 시나리오 | 요청·응답·소요 시간·오류 | 결정적 코드 |
 | `ResultValidator` | 실행 결과, 사전 확인된 fixture, 정상 동작 대조군 | `VULNERABLE` / `SECURE` / `INCONCLUSIVE` | 규칙 기반 |
 | `ReflectionPlanner` | 미확정 이유, 잔여 예산 | 동일 승인 시나리오의 제한적 재시도 | 규칙 기반, 최대 1회 |
 | `ImpactAnalysis` | 확인된 불변식 위반과 인접 표면 | 영향 차원·관찰 범위·한계 | 증거 기반, 위험 점수 미계산 |
-| `AttackMemory` | 최소 실행 메타데이터 | 누적 JSONL 이력 | 응답 본문·토큰·실제 식별자 비저장 |
+| `AttackMemory` | 최소 발견·실행 메타데이터 | 누적 JSONL 이력 | 승인 근거가 아님, 응답 본문·토큰·실제 식별자 비저장 |
 | `Reporter` | 결과·증거 | JSON 및 Markdown 보고서 | 템플릿 |
 
-`SECURE`는 해당 시나리오와 관찰 범위에서 위반이 없었다는 뜻이지, 서비스 전체가 안전하다는 판정이 아니다. 타임아웃, 준비 데이터 오류, 소유자 확인 실패, 대조군 실패, 서버 오류는 `INCONCLUSIVE`로 남긴다. 생성 실패와 범위 정책 위반은 각각 `GENERATION_FAILED`, `BLOCKED_BY_POLICY`로 별도 기록하고 보안 판정 분모에서 제외한다.
+`SECURE`는 해당 시나리오와 관찰 범위에서 위반이 없었다는 뜻이지, 서비스 전체가 안전하다는 판정이 아니다. 타임아웃, 준비 데이터 오류, 소유자 확인 실패, 대조군 실패, 서버 오류는 `INCONCLUSIVE`로 남긴다. 후보는 `PENDING_APPROVAL`, `STALE`, `APPROVED_PENDING_ADAPTER`, `READY`로 분리하며 앞의 세 상태는 실행하지 않고 보안 판정 분모에서 제외한다. 실행 직전에는 `PolicyGate`가 base URL과 승인 범위를 다시 강제한다.
 
 > **현재 LLM 사용 범위:** `ThreatModeler`, `ScenarioPlanner`, `ReflectionPlanner`는 모두 결정적 규칙으로 동작한다. **프로그램 내부의 무인 LLM 호출은 없다.**
 

@@ -16,6 +16,7 @@ from red_team.executor import HttpExecutor
 from red_team.planner import SOURCE_ROOT, build_plan
 from red_team.orchestrator import run
 from red_team.schemas import GenerationStatus, Outcome
+from red_team.approvals import candidate_id, route_fingerprint
 
 
 def source(tmp_path, body):
@@ -23,6 +24,18 @@ def source(tmp_path, body):
     (root / "api").mkdir(parents=True)
     (root / "api" / "routes.py").write_text(body, encoding="utf-8")
     return root
+
+
+def approved_config(tmp_path, root, method, path):
+    route = next(r for r in discover(root)["routes"] if (r["method"], r["path"]) == (method, path))
+    registry = tmp_path / "approvals.json"
+    registry.write_text(json.dumps({"schema_version": 1, "approvals": [{
+        "candidate_id": candidate_id(method, path), "method": method, "path": path,
+        "status": "APPROVED", "route_fingerprint": route_fingerprint(route),
+        "approved_at": "2026-09-27T00:00:00+09:00", "approval_scope": "isolated_test_next_run",
+        "adapter_id": "test-adapter",
+    }]}, indent=2), encoding="utf-8")
+    return RedTeamConfig(approval_registry_path=registry, report_dir=tmp_path / "reports")
 
 
 def test_ast_links_alias_dependencies_helpers_and_sinks_without_literals(tmp_path):
@@ -64,14 +77,15 @@ async def detail(device_id: int):
 async def remove():
     pass
 ''')
-    plan = build_plan(RedTeamConfig(), root)
+    config = approved_config(tmp_path, root, "GET", "/api/devices/{device_id}")
+    plan = build_plan(config, root)
     assert [s.scenario_id for s in plan.scenarios] == ["RT-IDOR-001"]
-    candidate = next(c for c in plan.report["candidates"] if c["status"] == "PLANNED")
+    candidate = next(c for c in plan.report["candidates"] if c["status"] == "READY")
     assert "no_recognized_boundary_in_static_trace" in candidate["priority_reasons"]
-    assert any(c["status"] == "BLOCKED_BY_POLICY" for c in plan.report["candidates"])
-    assert "GET /api/users/me" in plan.report["missing_allowed_targets"]
+    assert any(c["status"] == "PENDING_APPROVAL" for c in plan.report["candidates"])
+    assert plan.report["missing_allowed_targets"] == []
     (root / "api" / "routes.py").write_text("# endpoint removed", encoding="utf-8")
-    assert not build_plan(RedTeamConfig(), root).scenarios
+    assert not build_plan(config, root).scenarios
 
 
 def test_parse_errors_and_unrecognized_scan_seam_do_not_fallback(tmp_path):
@@ -83,10 +97,10 @@ async def start(home_id: int):
     await other_network_call()
 ''')
     (root / "broken.py").write_text("def broken(", encoding="utf-8")
-    plan = build_plan(RedTeamConfig(), root)
+    plan = build_plan(approved_config(tmp_path, root, "POST", "/api/homes/{home_id}/scans"), root)
     assert not plan.scenarios
     assert plan.report["diagnostics"][0]["reason"] == "SyntaxError"
-    assert plan.report["candidates"][0]["status"] == "GENERATION_FAILED"
+    assert plan.report["candidates"][0]["status"] == "APPROVED_PENDING_ADAPTER"
 
 
 def test_aliased_scanner_dispatch_cannot_escape_mock(tmp_path):
@@ -101,9 +115,9 @@ router = APIRouter()
 async def start(home_id: int):
     await dispatch()
 ''', encoding="utf-8")
-    plan = build_plan(RedTeamConfig(), root)
+    plan = build_plan(approved_config(tmp_path, root, "POST", "/api/homes/{home_id}/scans"), root)
     assert not plan.scenarios
-    assert plan.report["candidates"][0]["status"] == "GENERATION_FAILED"
+    assert plan.report["candidates"][0]["status"] == "APPROVED_PENDING_ADAPTER"
 
 
 @pytest.mark.asyncio
@@ -112,9 +126,9 @@ async def test_discovery_executes_without_loading_fixed_sequence(monkeypatch):
         raise AssertionError("discovery must not load the fixed sequence")
     monkeypatch.setattr("red_team.orchestrator.load_scenarios", forbidden)
     plan = build_plan(RedTeamConfig())
-    assert len(plan.scenarios) == 15
+    assert len(plan.scenarios) == 17
     results, _, _ = await run(RedTeamConfig(), plan=plan)
-    assert len(results) == 15
+    assert len(results) == 17
     assert all(r.outcome is Outcome.SECURE for r in results)
     assert all(r.generation_status is GenerationStatus.CODE_ANALYSIS for r in results)
     assert all(r.evidence["source_analysis"]["function"] for r in results)
@@ -152,10 +166,10 @@ def test_cli_analysis_only_and_direct_main_do_not_touch_existing_db(tmp_path):
                           cwd=SOURCE_ROOT.parent, env=env, capture_output=True, timeout=60)
     assert proc.returncode == 0, proc.stderr.decode(errors="replace")
     assert db.read_bytes() == b"must remain unchanged"
-    report = json.loads(next(dest.glob("*.json")).read_text(encoding="utf-8"))
+    report = json.loads(next(dest.glob("redteam_report_*.json")).read_text(encoding="utf-8"))
     assert report["results"] == []
     assert not report["analysis"]["execution_started"]
-    assert len(report["analysis"]["execution_order"]) == 15
+    assert len(report["analysis"]["execution_order"]) == 17
 
 
 def test_cli_default_is_discovery_and_isolates_existing_db(tmp_path):
@@ -167,12 +181,12 @@ def test_cli_default_is_discovery_and_isolates_existing_db(tmp_path):
                           capture_output=True, timeout=90)
     assert proc.returncode == 0, proc.stderr.decode(errors="replace")
     assert db.read_bytes() == b"must remain unchanged"
-    report = json.loads(next(dest.glob("*.json")).read_text(encoding="utf-8"))
+    report = json.loads(next(dest.glob("redteam_report_*.json")).read_text(encoding="utf-8"))
     assert report["analysis"]["execution_started"]
-    assert len(report["results"]) == 15
+    assert len(report["results"]) == 17
     assert all(r["generation_status"] == "CODE_ANALYSIS" for r in report["results"])
     assert all(r["outcome"] == "SECURE" for r in report["results"])
     assert report["analysis"]["pipeline"]["attack_memory"] == "UPDATED"
     assert report["analysis"]["threat_model"]
-    assert report["analysis"]["memory_after_run"]["records_written"] == 15
+    assert report["analysis"]["memory_after_run"]["records_written"] == 17
     assert (dest / "attack_memory.jsonl").exists()
