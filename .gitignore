@@ -13,3 +13,8 @@ checkpoints/*.tmp
 uiux/
 backups/
 __pycache__/
+.venv/
+.venv_frontend_test/
+
+# Red Teaming Agent 보고서(증거 포함 — github_backup 대상 아님, CP-016)
+red_team/reports/
