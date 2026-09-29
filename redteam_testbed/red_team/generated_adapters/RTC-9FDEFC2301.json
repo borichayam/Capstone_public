@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-9FDEFC2301",
+  "method": "PATCH",
+  "path": "/api/devices/{device_id}",
+  "route_fingerprint": "9f8d22325d5f7e49",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "api/routers/devices.py",
+    "line": 96,
+    "function": "generated.api.routers.devices.update_device",
+    "inputs": [
+      {
+        "name": "device_id",
+        "kind": "path",
+        "annotation": "int"
+      },
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "DeviceUpdateRequest"
+      },
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication",
+      "permission_candidate"
+    ]
+  },
+  "family": "owner_scoped_mutation",
+  "template_id": "AUTO-DEVICE-UPDATE-OWNER",
+  "fixture_capabilities": [
+    "user_pair",
+    "foreign_device",
+    "isolated_test_database"
+  ],
+  "positive_control": {
+    "actor": "user_b",
+    "target_ref": "device_b",
+    "payload_profile": "device_display_name_update",
+    "expected_effect": "device_b_field_changes"
+  },
+  "attack": {
+    "actor": "user_a",
+    "target_ref": "device_b",
+    "payload_profile": "device_display_name_update",
+    "expected_effect": "device_b_field_unchanged"
+  },
+  "observers": [
+    {
+      "kind": "database_snapshot",
+      "fields": [
+        "devices.id",
+        "devices.home_id",
+        "devices.display_name"
+      ]
+    }
+  ],
+  "validator": "owner_mutation_unchanged",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

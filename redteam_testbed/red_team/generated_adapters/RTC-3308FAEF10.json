@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-3308FAEF10",
+  "method": "GET",
+  "path": "/health",
+  "route_fingerprint": "74d43b3e467aeb44",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "scanner/agent_server.py",
+    "line": 74,
+    "function": "generated.scanner.agent_server.health",
+    "inputs": [],
+    "sink_kinds": [],
+    "boundary_kinds": []
+  },
+  "family": "public_metadata",
+  "template_id": "AUTO-SCANNER-HEALTH",
+  "fixture_capabilities": [
+    "scanner_application"
+  ],
+  "positive_control": {
+    "actor": "anonymous",
+    "target_ref": "scanner_health",
+    "payload_profile": "empty",
+    "expected_effect": "bounded_health_shape_returned"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "scanner_health",
+    "payload_profile": "unexpected_query_fields",
+    "expected_effect": "same_bounded_health_shape_returned"
+  },
+  "observers": [
+    {
+      "kind": "response_shape",
+      "fields": [
+        "response.status",
+        "response.public_fields",
+        "response.forbidden_internal_fields"
+      ]
+    }
+  ],
+  "validator": "public_health_metadata_minimal",
+  "mocks": [],
+  "response_contract": {
+    "status": 200,
+    "allowed_keys": [
+      "status",
+      "version"
+    ],
+    "exact_fields": {
+      "status": "ok"
+    },
+    "dynamic_fields": [
+      "version"
+    ]
+  },
+  "safety": {
+    "classification": "READ_ONLY",
+    "sink_candidates": [],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

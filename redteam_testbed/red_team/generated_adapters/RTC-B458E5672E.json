@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-B458E5672E",
+  "method": "GET",
+  "path": "/api/devices/{device_id}",
+  "route_fingerprint": "53702aba00921809",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "api/routers/devices.py",
+    "line": 86,
+    "function": "generated.api.routers.devices.get_device_detail",
+    "inputs": [
+      {
+        "name": "device_id",
+        "kind": "path",
+        "annotation": "int"
+      },
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication"
+    ]
+  },
+  "family": null,
+  "template_id": null,
+  "fixture_capabilities": [],
+  "positive_control": {},
+  "attack": {},
+  "observers": [],
+  "validator": null,
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "READ_ONLY",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "DEFERRED",
+  "generation_reason": "no reviewed deterministic adapter template matches this route"
+}

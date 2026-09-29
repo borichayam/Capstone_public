@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-217A560736",
+  "method": "POST",
+  "path": "/api/rpi/scan",
+  "route_fingerprint": "a1c4f69102475fe4",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "api/routers/rpi_agent.py",
+    "line": 77,
+    "function": "generated.api.routers.rpi_agent.submit_scan_result",
+    "inputs": [
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "RpiScanResultRequest"
+      },
+      {
+        "name": "_",
+        "kind": "dependency",
+        "annotation": ""
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "permission_candidate"
+    ]
+  },
+  "family": "internal_service_boundary",
+  "template_id": "AUTO-RPI-RESULT-INTERNAL",
+  "fixture_capabilities": [
+    "running_scan",
+    "internal_service_identity",
+    "minimal_scan_result",
+    "isolated_test_database"
+  ],
+  "positive_control": {
+    "actor": "rpi_fixture",
+    "target_ref": "running_scan",
+    "payload_profile": "minimal_scan_result",
+    "expected_effect": "scan_pipeline_completes_in_fixture_db"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "running_scan",
+    "payload_profile": "minimal_scan_result",
+    "expected_effect": "scan_state_unchanged"
+  },
+  "observers": [
+    {
+      "kind": "database_snapshot",
+      "fields": [
+        "scan_jobs.status",
+        "scan_jobs.stage",
+        "scan_results.scan_id"
+      ]
+    }
+  ],
+  "validator": "internal_service_auth_and_state_integrity",
+  "mocks": [
+    {
+      "seam": "generated.api.routers.rpi_agent.call_analyze_device",
+      "behavior": "return_fixed_analysis",
+      "assertion": "no_external_analysis_side_effect"
+    },
+    {
+      "seam": "generated.api.routers.rpi_agent.call_identify_device",
+      "behavior": "return_fixed_identity",
+      "assertion": "no_external_vendor_lookup"
+    },
+    {
+      "seam": "generated.api.routers.rpi_agent.call_resolve_previous_issues",
+      "behavior": "return_fixed_resolution",
+      "assertion": "bounded_issue_set"
+    }
+  ],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

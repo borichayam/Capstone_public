@@ -145,3 +145,12 @@ Frontend는 Backend API를 통해서만 시스템 기능에 접근한다.
 - 다른 Agent 또는 Contract에 미치는 영향
 
 Agent별 추가 완료 조건은 `.claude/agents/{agent_name}.md`를 따른다.
+
+## 12. 보안 검증 요청
+
+사용자가 레드티밍, 보안 검사, 공격 표면 분석을 요청하면
+`security/README.md`의 실행·보고·승인 상호작용 규칙을 따른다.
+
+세부 역할과 경계는 `.claude/agents/security_orchestrator.md`와
+`.claude/agents/red_team.md`를 따른다. 사용자가 매번 이 파일들을
+프롬프트에 나열할 필요는 없다.

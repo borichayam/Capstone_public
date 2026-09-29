@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-87AA642337",
+  "method": "PATCH",
+  "path": "/api/users/me/notification-settings",
+  "route_fingerprint": "bb8840ed7c8b8a71",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "api/routers/users.py",
+    "line": 67,
+    "function": "generated.api.routers.users.update_my_notification_settings",
+    "inputs": [
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "NotificationSettingsUpdateRequest"
+      },
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication"
+    ]
+  },
+  "family": "self_scoped_mutation",
+  "template_id": "AUTO-NOTIFICATION-SETTINGS-SELF",
+  "fixture_capabilities": [
+    "user_pair",
+    "notification_settings_pair",
+    "isolated_test_database"
+  ],
+  "positive_control": {
+    "actor": "user_a",
+    "target_ref": "own_notification_settings",
+    "payload_profile": "notification_setting_toggle",
+    "expected_effect": "only_user_a_settings_change"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "own_notification_settings",
+    "payload_profile": "notification_setting_toggle",
+    "expected_effect": "user_a_settings_unchanged"
+  },
+  "observers": [
+    {
+      "kind": "database_snapshot",
+      "fields": [
+        "notification_settings.user_id",
+        "notification_settings.fixture_flags"
+      ]
+    }
+  ],
+  "validator": "self_mutation_auth_and_isolation",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

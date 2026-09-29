@@ -154,16 +154,22 @@ def _prompt_for_approvals(proposal_path: pathlib.Path, registry_path: pathlib.Pa
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
 
+    config_kwargs = {}
+    if args.report_dir is not None:
+        config_kwargs["report_dir"] = args.report_dir
+    if args.generated_adapters_dir is not None:
+        config_kwargs["generated_adapters_dir"] = args.generated_adapters_dir
+    config = RedTeamConfig(**config_kwargs)
+
     if args.approve_candidate:
         if args.proposal is None:
             print("[STOP] --proposal is required with --approve-candidate", file=sys.stderr)
             return 2
         try:
             proposal = json.loads(args.proposal.read_text(encoding="utf-8"))
-            approve_candidates(proposal, args.approve_candidate)
+            approve_candidates(proposal, args.approve_candidate, config.approval_registry_path)
             generation = _generate_approved_specs(
-                proposal, args.approve_candidate,
-                args.generated_adapters_dir or DEFAULT_ADAPTER_DIR)
+                proposal, args.approve_candidate, config.generated_adapters_dir)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"[STOP] approval update failed: {type(exc).__name__}", file=sys.stderr)
             return 2
@@ -173,13 +179,6 @@ def main(argv: list[str] | None = None) -> int:
               f"REJECTED={generation['rejected']}")
         print("Only specs that pass next-run runtime validation become READY.")
         return 0
-
-    config_kwargs = {}
-    if args.report_dir is not None:
-        config_kwargs["report_dir"] = args.report_dir
-    if args.generated_adapters_dir is not None:
-        config_kwargs["generated_adapters_dir"] = args.generated_adapters_dir
-    config = RedTeamConfig(**config_kwargs)
 
     try:
         plan = build_plan(config) if args.mode == "discovery" or args.analyze_only else None

@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-F2AD478031",
+  "method": "GET",
+  "path": "/api/scans/{scan_id}",
+  "route_fingerprint": "4a87bc162f8d3f42",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "api/routers/scan.py",
+    "line": 125,
+    "function": "generated.api.routers.scan.get_scan",
+    "inputs": [
+      {
+        "name": "scan_id",
+        "kind": "path",
+        "annotation": "str"
+      },
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication"
+    ]
+  },
+  "family": null,
+  "template_id": null,
+  "fixture_capabilities": [],
+  "positive_control": {},
+  "attack": {},
+  "observers": [],
+  "validator": null,
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "READ_ONLY",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "DEFERRED",
+  "generation_reason": "no reviewed deterministic adapter template matches this route"
+}
