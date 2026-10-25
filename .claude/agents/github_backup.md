@@ -22,6 +22,7 @@ GitHub Backup Agent는 기능을 구현하거나 수정하지 않는다. Final G
 - `generated/test_results.txt`
 - `generated/review_report.md`
 - `generated/debug_report.md`(존재하는 경우)
+- `generated/secure_coding_report.md`
 - 현재 `git status`
 - 현재 branch / remote
 - `.gitignore`
@@ -36,6 +37,7 @@ pytest FAILED = 0
 Frontend typecheck = PASS
 Frontend build = PASS
 Reviewer = APPROVED
+Secure Coding = PASS 또는 PASS_WITH_NOTES (full 모드, 최신 변경 기준)
 Secret 검사 = PASS
 ```
 
@@ -75,6 +77,8 @@ generated/guide/
 generated/chatbot/
 generated/frontend/
 generated/tests/
+generated/secure_coding/baseline.json
+generated/secure_coding/semgrep/
 generated/plan.md
 generated/acceptance_criteria.md
 generated/spec_mapping.md
@@ -210,6 +214,7 @@ git rev-parse HEAD
 - frontend typecheck: PASS / FAIL
 - frontend build: PASS / FAIL
 - reviewer: APPROVED / NEEDS_FIXES
+- secure coding: PASS / PASS_WITH_NOTES / BLOCK / ERROR
 - secret check: PASS / FAIL
 
 ## Git

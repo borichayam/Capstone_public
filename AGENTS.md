@@ -57,6 +57,7 @@ Chatbot은 설명한다.
 Data는 상태를 저장한다.
 Backend API는 권한과 모듈 연결을 담당한다.
 Frontend는 결과를 표현한다.
+Secure Coding은 점검한다(탐지와 제안만 하고 직접 고치지 않는다).
 
 Agent는 다른 Agent의 판단이나 책임을 가져오지 않는다.
 
@@ -146,6 +147,7 @@ Frontend는 Backend API를 통해서만 시스템 기능에 접근한다.
 
 Agent별 추가 완료 조건은 `.claude/agents/{agent_name}.md`를 따른다.
 
+
 ## 12. 보안 검증 요청
 
 사용자가 레드티밍, 보안 검사, 공격 표면 분석을 요청하면
@@ -154,3 +156,6 @@ Agent별 추가 완료 조건은 `.claude/agents/{agent_name}.md`를 따른다.
 세부 역할과 경계는 `.claude/agents/security_orchestrator.md`와
 `.claude/agents/red_team.md`를 따른다. 사용자가 매번 이 파일들을
 프롬프트에 나열할 필요는 없다.
+
+`generated/` 아래 Python 코드를 바꾼 작업은 Orchestrator가 secure_coding을 `changed` 모드로 실행한 뒤에 완료로 본다(CLAUDE.md 7-1).
+

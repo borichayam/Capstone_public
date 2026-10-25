@@ -1,0 +1,40 @@
+# owner_agent: backend_api
+# finding: SC-001 (CWE-918 / CWE-522) - restrict RPi outbound destination (carries X-RPi-Internal-Token) to RFC1918 IPv4
+# status: PROPOSAL ONLY - NOT APPLIED. Allowed-range policy needs Orchestrator/user decision (OPEN_NEEDS_REVIEW).
+--- a/generated/api/dependencies.py
++++ b/generated/api/dependencies.py
+@@ -548,7 +548,25 @@ async def _maybe_await(value: Any) -> Any:
+ # ---------------------------------------------------------------------------
+ 
+ 
++_RPI_ALLOWED_NETWORKS = (
++    ipaddress.ip_network("10.0.0.0/8"),
++    ipaddress.ip_network("172.16.0.0/12"),
++    ipaddress.ip_network("192.168.0.0/16"),
++)
++
++
++def _ensure_rpi_destination_allowed(rpi_ip: str) -> None:
++    """Internal-token-bearing requests may only target a private (RFC1918) IPv4 host."""
++    try:
++        ip_obj = ipaddress.ip_address(rpi_ip)
++    except ValueError as exc:
++        raise BadRequestError("registered RPi IP address is invalid") from exc
++    if ip_obj.version != 4 or not any(ip_obj in net for net in _RPI_ALLOWED_NETWORKS):
++        raise BadRequestError("registered RPi IP address is not an allowed private address")
++
++
+ def build_rpi_base_url(rpi_ip: str) -> str:
++    _ensure_rpi_destination_allowed(rpi_ip)
+     return f"{RPI_AGENT_SCHEME}://{rpi_ip}:{RPI_AGENT_PORT}"
+ 
+ 
+@@ -637,7 +655,7 @@ async def poll_rpi_health_once() -> None:
+         rpi_ip = home_row["rpi_ip_address"]
+         try:
+             version = await fetch_rpi_health_version(rpi_ip)
+-        except (httpx.HTTPError, ValueError) as exc:
++        except (httpx.HTTPError, ValueError, BadRequestError) as exc:
+             logger.info(
+                 "rpi_health_poll_unreachable home_id=%s error=%s", home_id, type(exc).__name__
+             )

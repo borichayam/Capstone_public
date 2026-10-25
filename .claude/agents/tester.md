@@ -28,6 +28,7 @@ Tester는 구현 코드를 수정하지 않는다.
 - `generated/api/schemas.py`
 - `generated/api/openapi.json`
 - 기존 `generated/tests/`
+- `generated/secure_coding_report.md`의 "필요 회귀 테스트"(존재하는 경우)
 - 각 구현 Agent의 산출물
 
 ## 3. 산출물
@@ -209,6 +210,10 @@ CRITICAL → danger
 - 운영 DB/DB Dump가 Git에 포함되지 않는다
 - Scanner의 Raw Output에서 Secret이 마스킹된다
 - Chatbot이 민감정보를 저장하지 않는다
+- secure_coding_report.md의 OPEN_NEEDS_FIX 항목마다 "필요 회귀 테스트"를 작성한다(취약 입력 거부 +
+  정상 입력 유지). 위치는 기존 `test_security.py`/`test_ownership.py` 또는 `test_secure_coding.py`다.
+- 평가용 취약 코드가 필요하면 `generated/tests/fixtures/secure_coding/`에 격리하고 서비스 코드에
+  섞지 않는다.
 
 ## 14. 실행
 
@@ -244,6 +249,7 @@ npm run build
 - Chatbot SSE / Context 테스트
 - Frontend / Backend 통합 테스트
 - Security / Privacy 테스트
+- secure_coding이 요청한 보안 회귀 테스트(있는 경우)
 - `pytest` 실제 실행
 - Frontend typecheck/build 실행
 - `generated/test_results.txt` 기록
