@@ -1,0 +1,546 @@
+{
+  "mode": "changed",
+  "run_at": "2026-10-12T08:26:04Z",
+  "base": "128621b",
+  "worktree_dirty": true,
+  "worktree_note": "generated/api/dependencies.py modified (SC-002 fix in fetch_rpi_health_version); generated/shared/models.py modified (unchanged since last full run); untracked generated/tests/test_secure_coding.py, generated/secure_coding/",
+  "diff_hash": "sha256:77eb0747283980771ffc70df98bddec29974fc5da61865303c76b3ce12031739",
+  "scope": {
+    "python_files": 1,
+    "functions": 2,
+    "targets": [
+      "generated/api/dependencies.py::fetch_rpi_health_version (changed)",
+      "generated/api/dependencies.py::poll_rpi_health_once (caller; background task, called from generated/api/main.py:54)"
+    ],
+    "changed_but_not_reanalyzed": [
+      "generated/shared/models.py (diff identical to the state reviewed in the last full run; no new security-relevant change)"
+    ],
+    "excluded": [
+      "generated/tests/test_secure_coding.py (test code, used as evidence only)"
+    ],
+    "not_run_budget": 0
+  },
+  "tools": {
+    "bandit": "NOT_RUN(tool_missing)",
+    "semgrep": "NOT_RUN(tool_missing)",
+    "gitleaks": "NOT_RUN(tool_missing)",
+    "pytest": "py -m pytest generated/tests/test_secure_coding.py -> 18 passed (verification only)",
+    "git_apply_check": "SC-001.diff applies cleanly; SC-002.diff applies in reverse (already in working tree)"
+  },
+  "verdict": "BLOCK",
+  "counts": {
+    "open": {
+      "Critical": 0,
+      "High": 1,
+      "Medium": 0,
+      "Low": 2
+    },
+    "open_needs_fix": 0,
+    "open_needs_review": 3,
+    "resolved": 1,
+    "dismissed": 13,
+    "accepted": 0
+  },
+  "findings": [
+    {
+      "id": "SC-001",
+      "key": "CWE-918:generated/api/dependencies.py:build_rpi_base_url",
+      "cwe": "CWE-918",
+      "related_cwe": [
+        "CWE-522"
+      ],
+      "severity": "High",
+      "location": "generated/api/dependencies.py:551",
+      "related_locations": [
+        "generated/shared/db.py:92 (_validate_ipv4_or_none: IPv4 format only)",
+        "generated/api/routers/homes.py:54-55 (PATCH stores body.rpi_ip_address)",
+        "generated/api/dependencies.py:609-652 (poll_rpi_health_once -> fetch_rpi_health_version -> upsert_rpi_agent_status)",
+        "generated/api/routers/scan.py:146-169 (start_scan uses rpi_agent_status.ip_address as trigger target)",
+        "generated/api/dependencies.py:563-572 (trigger_rpi_scan sends X-RPi-Internal-Token)"
+      ],
+      "owner_agent": "backend_api",
+      "secondary_owner_agent": "data (alternative fix point: generated/shared/db.py::_validate_ipv4_or_none)",
+      "source": "PATCH /api/homes/{home_id} body.rpi_ip_address (any authenticated user, own home)",
+      "sink": "httpx GET {ip}:8088/health (background poll) and httpx POST {ip}:8088/scan with X-RPi-Internal-Token header",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "_validate_ipv4_or_none only calls ipaddress.IPv4Address(value); loopback (127.0.0.1), link-local (169.254.x.x), 0.0.0.0, multicast/broadcast and public IPv4 are accepted. build_rpi_base_url interpolates the stored value without any destination policy."
+        },
+        {
+          "origin": "LLM",
+          "description": "Any host that answers GET /health with JSON is recorded in rpi_agent_status by the poller; start_scan then calls trigger_rpi_scan(agent_status.ip_address) which attaches the global RPI_INTERNAL_TOKEN. A user who points rpi_ip_address at a host they control receives the backend-wide internal token (CWE-522). The token authenticates POST /api/rpi/scan and /api/rpi/scan-progress for every home and is the token the RPi agents accept."
+        },
+        {
+          "origin": "LLM",
+          "description": "The poller also issues server-side GET requests to internal/loopback/link-local addresses on RPI_AGENT_PORT and reflects body.version into GET /api/homes/{id}/agent-status (limited semi-blind SSRF, CWE-918). Fixed port/path and httpx default follow_redirects=False limit the reach."
+        }
+      ],
+      "status": "POTENTIAL",
+      "resolution": "OPEN_NEEDS_REVIEW",
+      "resolution_reason": "Allowed destination range (RFC1918 only? CGNAT 100.64/10? IPv6?) is a product decision per secure_coding.md 10-2. Reference diff provided; product decision needed before debugger applies it.",
+      "patch": "generated/secure_coding/patches/SC-001.diff",
+      "required_tests": [
+        "Reject: PATCH rpi_ip_address 127.0.0.1 / 169.254.169.254 / 8.8.8.8 / 0.0.0.0 / 255.255.255.255 then POST /api/homes/{id}/scans -> 4xx and no outbound request (trigger_rpi_scan network layer mocked to assert it was never called with the token)",
+        "Reject: poll_rpi_health_once does not issue GET for a disallowed address and does not upsert rpi_agent_status",
+        "Keep: 192.168.99.10 / 10.207.19.141 / 172.16.0.5 still trigger the scan request with the token header (existing test_scan.py / test_integration.py flows stay green)"
+      ],
+      "resolution_history": [
+        {
+          "run_at": "2026-10-12T08:26:04Z",
+          "mode": "changed",
+          "resolution": "OPEN_NEEDS_REVIEW",
+          "note": "unchanged; user decision pending (no baseline exception added)"
+        }
+      ]
+    },
+    {
+      "id": "SC-002",
+      "key": "CWE-754:generated/api/dependencies.py:fetch_rpi_health_version",
+      "cwe": "CWE-754",
+      "severity": "Low",
+      "location": "generated/api/dependencies.py:620-622",
+      "owner_agent": "backend_api",
+      "source": "HTTP response body from the host registered as rpi_ip_address (user-controlled destination, see SC-001)",
+      "sink": "body.get('version') in fetch_rpi_health_version; poll_rpi_health_once except clause",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "If /health returns valid JSON that is not an object (e.g. [] or \"x\"), body.get raises AttributeError, which is not caught by except (httpx.HTTPError, ValueError) at line 640. poll_rpi_health_once aborts and every Home after it in the SELECT order is skipped every cycle, so their agent status goes stale/offline. Robustness / defense-in-depth."
+        },
+        {
+          "origin": "LLM",
+          "run_at": "2026-10-12T08:26:04Z",
+          "description": "Re-check: after body = resp.json(), 'if not isinstance(body, dict): raise ValueError(\"unexpected /health response shape\")' (dependencies.py:621-622) precedes body.get. poll_rpi_health_once catches (httpx.HTTPError, ValueError) per Home (:642-646) and logs only type(exc).__name__, so a non-object body skips only that Home. Invalid JSON already raised json.JSONDecodeError (ValueError subclass). Message is a constant and does not echo the untrusted body. Only caller is poll_rpi_health_once (grep)."
+        },
+        {
+          "origin": "pytest",
+          "run_at": "2026-10-12T08:26:04Z",
+          "description": "generated/tests/test_secure_coding.py 18 passed: non-dict bodies ([], list, string, null, number, bool) -> ValueError; dict body keeps version/None; poll isolates failing Home (Homes before and after still upserted); existing status of failing Home not overwritten; body not logged. Full suite 164 passed / 0 failed per generated/test_results.txt (tester)."
+        }
+      ],
+      "status": "POTENTIAL",
+      "resolution": "RESOLVED",
+      "patch": "generated/secure_coding/patches/SC-002.diff",
+      "required_tests": [
+        "Reject: one home's /health returns [] -> that home is skipped, other homes in the same cycle are still upserted",
+        "Keep: {\"status\":\"ok\",\"version\":\"0.1.0\"} still upserts agent_version 0.1.0"
+      ],
+      "resolution_history": [
+        {
+          "run_at": "2026-10-12T08:05:44Z",
+          "mode": "full",
+          "resolution": "OPEN_NEEDS_FIX"
+        },
+        {
+          "run_at": "2026-10-12T08:26:04Z",
+          "mode": "changed",
+          "resolution": "RESOLVED",
+          "basis": "debugger fix == proposed SC-002.diff; tester regression tests 18 passed; secure_coding re-check confirmed"
+        }
+      ],
+      "resolved_at": "2026-10-12T08:26:04Z"
+    },
+    {
+      "id": "SC-003",
+      "key": "CWE-20:generated/api/routers/rpi_agent.py:submit_scan_result",
+      "cwe": "CWE-20",
+      "severity": "Low",
+      "location": "generated/api/routers/rpi_agent.py:107",
+      "related_locations": [
+        "generated/api/schemas.py:311 (RpiDeviceResult.ip: str, no ipaddress validator)"
+      ],
+      "owner_agent": "backend_api",
+      "source": "POST /api/rpi/scan body.devices[].ip (internal-token authenticated)",
+      "sink": "data_db.upsert_device(home_id, ip, ...) and analysis",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "Device IPs reported by the RPi are neither validated with ipaddress nor checked to fall within scan_job.target_scope before being stored under the home. DeviceCreateRequest validates ip with ipaddress, but RpiDeviceResult does not. With the shared token (SC-001/SC-004) arbitrary out-of-scope device records could be injected. Defense-in-depth because the sender is token-authenticated."
+        }
+      ],
+      "status": "POTENTIAL",
+      "resolution": "OPEN_NEEDS_REVIEW",
+      "resolution_reason": "Adding a validator to RpiDeviceResult changes schemas.py (contract gate, CLAUDE.md 5). A router-side scope filter changes behavior (drop vs reject the whole payload) and needs a decision.",
+      "patch": null,
+      "required_tests": [
+        "Reject: scan result with device ip outside scan_job.target_scope (or non-IP string) is not stored",
+        "Keep: device ip inside target_scope is stored and analyzed as before"
+      ],
+      "resolution_history": [
+        {
+          "run_at": "2026-10-12T08:26:04Z",
+          "mode": "changed",
+          "resolution": "OPEN_NEEDS_REVIEW",
+          "note": "unchanged; user decision pending (no baseline exception added)"
+        }
+      ]
+    },
+    {
+      "id": "SC-004",
+      "key": "CWE-639:generated/api/routers/rpi_agent.py:submit_scan_result",
+      "cwe": "CWE-639",
+      "severity": "Low",
+      "location": "generated/api/routers/rpi_agent.py:76",
+      "related_locations": [
+        "generated/api/dependencies.py:168-180 (single global RPI_INTERNAL_TOKEN)",
+        "generated/api/routers/rpi_agent.py:62 (report_scan_progress)"
+      ],
+      "owner_agent": "backend_api",
+      "source": "POST /api/rpi/scan, /api/rpi/scan-progress body.scan_id",
+      "sink": "scan_jobs / devices / security_issues of the home that owns scan_id",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "Internal endpoints authorize only with one global token; the target home is derived solely from the client-supplied scan_id. There is no binding between the calling RPi and the home/scan. Current mitigation: scan_id = 'scan_' + uuid4 hex (db.py:455), not enumerable via any API to non-owners. Becomes significant if the token leaks (SC-001) or multiple RPi agents share it."
+        }
+      ],
+      "status": "POTENTIAL",
+      "resolution": "OPEN_NEEDS_REVIEW",
+      "resolution_reason": "Per-home/per-RPi tokens or source-IP binding is an architecture/contract decision (rpi_scanner + backend_api + data).",
+      "patch": null,
+      "required_tests": [
+        "Reject (after design): a result for scan_id of home A sent with credentials of home B's RPi is refused",
+        "Keep: the RPi registered for the home can still submit progress and results"
+      ],
+      "resolution_history": [
+        {
+          "run_at": "2026-10-12T08:26:04Z",
+          "mode": "changed",
+          "resolution": "OPEN_NEEDS_REVIEW",
+          "note": "unchanged; user decision pending (no baseline exception added)"
+        }
+      ]
+    },
+    {
+      "id": "SC-005",
+      "key": "CWE-639:generated/api/routers/devices.py:get_device_detail",
+      "cwe": "CWE-639",
+      "severity": "High",
+      "location": "generated/api/routers/devices.py:85-106",
+      "owner_agent": "backend_api",
+      "source": "GET/PATCH /api/devices/{device_id} path param",
+      "sink": "data_db.get_device / update_device_display_name",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "Both handlers call require_device(device_id, user, conn) (dependencies.py:198-207: device -> home -> owner_user_id == user.id, else 404) before any data access; same for /risk-items (line 115). Covered by test_ownership.py::test_user_cannot_access_another_users_device."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/api/dependencies.py:198 require_device; generated/tests/test_ownership.py:129",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-006",
+      "key": "CWE-862:generated/api/routers:*",
+      "cwe": "CWE-862",
+      "severity": "High",
+      "location": "generated/api/routers/*.py",
+      "owner_agent": "backend_api",
+      "source": "home_id / device_id / issue_id / step_id / scan_id / notification_id path params, chatbot body ids",
+      "sink": "data_db reads/writes",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "Every user route uses Depends(get_current_user) and calls require_home/require_device/require_issue/require_action_step before data access: homes.py:44, scan.py:140/127 (_require_scan_job_owned), security_issues.py:203/222/232, guide.py:63, action_steps.py:264, chatbot.py:133/159/177/222, rpi_agent.py:217, devices.py:58/74/91/102/115. notifications.py filters by user_id in SQL (db.py:802, notifications.py:260). Exceptions: auth signup/login/password-reset, /health, rpi internal endpoints (require_rpi_internal_token). No ownership decision uses body home_id/user_id (test_ownership.py:188). list_homes_with_rpi_ip_address is used only by poll_rpi_health_once (dependencies.py:633)."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/api/dependencies.py:188-241",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-007",
+      "key": "CWE-20:generated/api/dependencies.py:derive_target_scope_from_rpi_ip",
+      "cwe": "CWE-20",
+      "severity": "High",
+      "location": "generated/api/dependencies.py:303-318",
+      "owner_agent": "backend_api",
+      "source": "rpi_agent_status.ip_address",
+      "sink": "scan_jobs.target_scope -> RPi POST /scan -> nmap hosts",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "target_scope is not user input (ScanStartRequest has no target_scope); derived via ipaddress.ip_network(f'{ip}/24') with prefix>=24 check. RPi side keeps the 3-step check in agent_server.start_scan:88-108 (format -> not broader than iface subnet -> subnet_of) and again in scanner.check_network:159-170 before discovery. Covered by test_rpi_scanner.py:34-58,164."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/scanner/agent_server.py:88-108; generated/scanner/scanner.py:145-176",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-008",
+      "key": "CWE-78:generated/scanner/scanner.py:*",
+      "cwe": "CWE-78",
+      "severity": "High",
+      "location": "generated/scanner/scanner.py:111,188,207,246",
+      "owner_agent": "rpi_scanner",
+      "source": "RPI_IOT_INTERFACE env, validated target_scope, nmap-discovered hosts/ports",
+      "sink": "subprocess.run / nmap.PortScanner.scan",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "subprocess.run uses a list argv without shell (line 111). nmap arguments are constants (-sn, _QUICK_SCAN_ARGS) or built from NSE_ALLOWLIST constant and integer ports from nmap output (line 243). hosts come from the validated scope or nmap results. No shell=True/os.system/os.popen in generated/."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/scanner/scanner.py:38,73,185-262",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-009",
+      "key": "CWE-798:generated/api/dependencies.py:_DEV_PLACEHOLDER",
+      "cwe": "CWE-798",
+      "severity": "High",
+      "location": "generated/api/dependencies.py:59-60",
+      "owner_agent": "backend_api",
+      "source": "-",
+      "sink": "JWT signing / internal token default",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "_DEV_JWT_SECRET_PLACEHOLDER / _DEV_RPI_TOKEN_PLACEHOLDER are the approved dev placeholder pattern with a startup warning (secure_coding.md 5-E). No other hardcoded secret patterns found by manual grep (gitleaks not available). RPi agent defaults to empty token and rejects all /scan requests (agent_server.py:37,67). backup key from env only."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/api/dependencies.py:63-79",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-010",
+      "key": "CWE-89:generated/shared/db.py:*",
+      "cwe": "CWE-89",
+      "severity": "Medium",
+      "location": "generated/shared/db.py:522; generated/api/dependencies.py:289",
+      "owner_agent": "data",
+      "source": "-",
+      "sink": "conn.execute with f-string",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "Only column-name fragments are interpolated: transition_scan_job_status uses fixed literals ('status = ?', 'started_at = ?', ...); update_notification_settings filters keys through a fixed allowlist. get_devices/list_security_issues_for_home append constant clauses. All values use ? binding."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/shared/db.py:510-522; generated/api/dependencies.py:272-291",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-011",
+      "key": "CWE-295:generated/scanner/scanner.py:collect_tls",
+      "cwe": "CWE-295",
+      "severity": "Low",
+      "location": "generated/scanner/scanner.py:314",
+      "owner_agent": "rpi_scanner",
+      "source": "-",
+      "sink": "ssl._create_unverified_context",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "Unverified TLS context is used only to observe certificates of scanned IoT devices (certificate validity is itself scored by analysis); no credentials or data are sent over it. Would be flagged by bandit B323; intentional."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/scanner/scanner.py:296-344",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-012",
+      "key": "CWE-1426:generated/chatbot/chatbot.py:stream_chat_response",
+      "cwe": "CWE-1426",
+      "severity": "Medium",
+      "location": "generated/chatbot/chatbot.py:167-264",
+      "owner_agent": "chatbot",
+      "source": "LLM completion stream",
+      "sink": "SSE response only",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "LLM output is only formatted into SSE events and kept in in-memory session history (redacted). No DB write, command execution, or StepProgress/IssueResolution update. Frontend source has no dangerouslySetInnerHTML/eval. Context dicts are built by backend after ownership checks (routers/chatbot.py:120-185)."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/api/routers/chatbot.py:120-212",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-013",
+      "key": "CWE-22:generated/shared/backup.py:create_encrypted_backup",
+      "cwe": "CWE-22",
+      "severity": "Medium",
+      "location": "generated/shared/backup.py:78-166",
+      "owner_agent": "data",
+      "source": "function args / SAFEHOME_BACKUP_DIR env",
+      "sink": "file paths",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "backup.py is not imported by any API router or scanner code (grep 'backup' in generated/api, generated/scanner: 0 hits); paths come from operator config/args, not HTTP input."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "grep: no references from generated/api",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-014",
+      "key": "CWE-209:generated/api/errors.py:register_exception_handlers",
+      "cwe": "CWE-209",
+      "severity": "Medium",
+      "location": "generated/api/errors.py:80-133",
+      "owner_agent": "backend_api",
+      "source": "exceptions",
+      "sink": "HTTP error responses",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "No detail=str(exc) in routers. Global handler returns generic 500; str(exc) is only exposed for InvalidScanTransitionError (enum values) and InvalidRpiIpAddressError (echoes the user's own input). RPi agent error details contain only interface name. Covered by test_security.py:64-115."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/api/errors.py:125-133",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-015",
+      "key": "CWE-287:generated/api/dependencies.py:decode_access_token",
+      "cwe": "CWE-287",
+      "severity": "High",
+      "location": "generated/api/dependencies.py:124-180",
+      "owner_agent": "backend_api",
+      "source": "Authorization Bearer / X-RPi-Internal-Token headers",
+      "sink": "authentication",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "jwt.decode uses algorithms=[JWT_ALGORITHM] fixed list; exp enforced; deleted users rejected (get_current_user:163). Internal token compared with hmac.compare_digest on both backend (line 177) and RPi agent (agent_server.py:67), and empty RPi token rejects all."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "generated/api/dependencies.py:124-180; generated/scanner/agent_server.py:66-70",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-016",
+      "key": "CWE-532:generated:*logging",
+      "cwe": "CWE-532",
+      "severity": "Medium",
+      "location": "generated/api/routers/auth.py:92; generated/api/dependencies.py:574,642",
+      "owner_agent": "backend_api",
+      "source": "-",
+      "sink": "logger calls",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "Password reset token is not logged (only user_id). RPi failures log type(exc).__name__ only. No logger call includes password/token/API key values. Scanner masks credential-like banner lines (mask_sensitive)."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "manual grep of logger.* calls",
+      "patch": null,
+      "required_tests": []
+    },
+    {
+      "id": "SC-017",
+      "key": "CWE-79:generated/frontend:*",
+      "cwe": "CWE-79",
+      "severity": "Medium",
+      "location": "generated/frontend/ (source, excluding node_modules/.next)",
+      "owner_agent": "frontend",
+      "source": "API / SSE responses",
+      "sink": "DOM rendering",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "Grep for dangerouslySetInnerHTML / eval( / new Function( / innerHTML= in .ts/.tsx/.js/.jsx source: 0 hits (hits exist only in gitignored .next build output and vendor chunks)."
+        }
+      ],
+      "status": "DISMISSED",
+      "resolution": "DISMISSED",
+      "verified_at": "grep (full mode light check)",
+      "patch": null,
+      "required_tests": []
+    }
+  ],
+  "history": [
+    {
+      "mode": "full",
+      "run_at": "2026-10-12T08:05:44Z",
+      "base": "128621b",
+      "worktree_dirty": true,
+      "worktree_note": "generated/shared/models.py modified (AuthProbeOutcome enum + AuthProbeResult.outcome default); untracked generated/secure_coding/",
+      "diff_hash": "sha256:f1b5866f38f7f9c5cd8276eef019a553795dc0156e125266b8bbd6b479ee1802",
+      "scope": {
+        "python_files": 38,
+        "python_dirs": [
+          "generated/shared",
+          "generated/api",
+          "generated/scanner",
+          "generated/analyzer",
+          "generated/guide",
+          "generated/chatbot"
+        ],
+        "excluded": [
+          "generated/tests/ (test code, referenced as evidence only)",
+          ".venv*",
+          "__pycache__",
+          "node_modules",
+          "generated/frontend/.next (build output)"
+        ],
+        "frontend_light_check": "generated/frontend source (excluding node_modules/.next/dist/out): dangerouslySetInnerHTML / eval / new Function / innerHTML= -> 0 hits",
+        "not_run_budget": 0
+      },
+      "tools": {
+        "bandit": "NOT_RUN(tool_missing)",
+        "semgrep": "NOT_RUN(tool_missing)",
+        "gitleaks": "NOT_RUN(tool_missing)",
+        "manual_substitutes": "Grep-based checks for shell=True/os.system/os.popen/eval/exec/pickle/yaml.load/verify=False, f-string SQL, detail=str(exc), hardcoded secret patterns, secret logging"
+      },
+      "verdict": "BLOCK",
+      "counts": {
+        "open": {
+          "Critical": 0,
+          "High": 1,
+          "Medium": 0,
+          "Low": 3
+        },
+        "open_needs_fix": 1,
+        "open_needs_review": 3,
+        "dismissed": 13,
+        "accepted": 0
+      },
+      "summary": "full run: BLOCK, open High 1 (SC-001) / Low 3 (SC-002 NEEDS_FIX, SC-003, SC-004 NEEDS_REVIEW), dismissed 13"
+    }
+  ],
+  "diff_hash_input": "git diff HEAD -- generated + content of untracked generated/tests/test_secure_coding.py",
+  "last_full_run": {
+    "run_at": "2026-10-12T08:05:44Z",
+    "diff_hash": "sha256:f1b5866f38f7f9c5cd8276eef019a553795dc0156e125266b8bbd6b479ee1802",
+    "verdict": "BLOCK"
+  },
+  "new_findings_this_run": []
+}

@@ -75,6 +75,22 @@ class AuthProbeMethod(str, Enum):
     PASSIVE = "passive"  # Home 동의 없음 — 배너/서비스 정보 기반 간접 추론만 수행
 
 
+class AuthProbeOutcome(str, Enum):
+    """기본 계정 점검의 '사실적 결과'(판단·점수 아님). scanner가 관측 사실로
+    채우고, 점수화(raw_value)는 analysis가 이 값을 보고 매핑한다.
+
+    LOGIN_FAILED는 "안전함"이 아니라 "이번에 시험한 계정으로 로그인되지
+    않음"을 뜻한다. AUTH_REQUIRED_NOT_TESTED는 인증이 필요하다는 사실만
+    확인했을 뿐(예: 401/RTSP 401), 실제 로그인은 시도하지 않았거나 할 수
+    없었던 상태다 — 기본 계정 미사용의 증거가 아니다.
+    """
+
+    LOGIN_SUCCEEDED = "login_succeeded"                # 기본/취약 계정으로 로그인 성공
+    LOGIN_FAILED = "login_failed"                      # 시험한 계정으로 로그인 실패
+    AUTH_REQUIRED_NOT_TESTED = "auth_required_not_tested"  # 인증 요구만 확인(시도 전/불가)
+    NOT_PERFORMED = "not_performed"                    # 점검 불가·미실시(동의 없음/대상 서비스 없음 등)
+
+
 class IssueStatus(str, Enum):
     OPEN = "open"
     RESOLVED = "resolved"     # 재검사로 검증된 해결 (자가보고와 다름)
@@ -122,6 +138,9 @@ class TlsInfo:
 class AuthProbeResult:
     method: AuthProbeMethod
     raw_result: str       # 시도 로그 또는 배너 기반 추론 근거, 판단값 아님
+    # 사실적 결과 구분(판단/점수 아님). 과거에 저장된 raw_deviceinfo JSON에는
+    # 이 필드가 없으므로 역직렬화 호환을 위해 기본값을 둔다.
+    outcome: AuthProbeOutcome = AuthProbeOutcome.NOT_PERFORMED
 
 
 @dataclass

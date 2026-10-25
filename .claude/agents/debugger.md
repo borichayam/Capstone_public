@@ -21,6 +21,7 @@ Debugger는 지적된 범위만 국소 수정한다. 새 기능을 임의로 추
 - `AGENTS.md`
 - `generated/test_results.txt`
 - `generated/review_report.md`
+- `generated/secure_coding_report.md`(존재하는 경우)
 - `generated/plan.md`
 - `generated/acceptance_criteria.md`
 - 수정 대상 파일을 소유한 Agent의 `.claude/agents/*.md` — 그 Agent가 지키기로
@@ -36,14 +37,18 @@ Debugger는 지적된 범위만 국소 수정한다. 새 기능을 임의로 추
 
 ```text
 1. 테스트 실패 원인
-2. Reviewer 심각(🔴) 이슈
-3. Reviewer 경고(🟡) 이슈
+2. Reviewer 심각(🔴) 이슈, secure_coding 열린 High/Critical
+3. Reviewer 경고(🟡) 이슈, secure_coding Medium
 4. Contract 불일치
 ```
 
 ```text
-원인 확인 → 관련 파일만 수정 → 테스트 재실행 → Reviewer 재검토
+원인 확인 → 관련 파일만 수정 → 테스트 재실행 → secure_coding 재점검(보안 수정일 때) → Reviewer 재검토
 ```
+
+secure_coding이 남긴 `generated/secure_coding/patches/*.diff`는 참고용 제안이다. 그대로 적용하지
+말고 이 문서의 원칙(국소 수정, 소유 Agent 관례, Contract 게이트)으로 다시 확인한 뒤 반영한다.
+제안이 계약 파일이나 테스트를 건드려야 한다고 적혀 있으면 5번 게이트로 넘긴다.
 
 수정은 가능한 한 최소 범위로 한다. 지적되지 않은 다른 코드의 스타일, 구조,
 네이밍을 바꾸지 않는다 — 정상 동작하는 코드를 "더 낫게" 만들려고 손대지 않는다.
@@ -164,7 +169,7 @@ npm run build
 ## 9. 반복 제한
 
 ```text
-debugger → tester → reviewer
+debugger → tester → secure_coding(changed) → reviewer
 ```
 
 최대 3회 반복한다. 3회 안에 통과하지 못하면 자동으로 계속 수정하지 않고
@@ -193,6 +198,9 @@ Orchestrator에게 다음을 보고한다: 남은 문제, 근본 원인, 영향 
 ## 수정한 파일 및 내용
 - `파일명`: 무엇을, 왜 고쳤는지 한 줄 요약 (review_report.md/test_results.txt의
   어느 지적에 대응하는지 명시)
+
+## 대응한 secure_coding 항목 (있는 경우)
+- SC-xxx: 반영 / 미반영(이유)
 
 ## 롤백한 시도 (있는 경우)
 - 어떤 수정을 시도했다가 왜 롤백했는지

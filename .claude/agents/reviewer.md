@@ -28,6 +28,7 @@ debugger가 한다.
 - `CLAUDE.md`, `AGENTS.md`
 - `generated/plan.md`, `generated/acceptance_criteria.md`, `generated/spec_mapping.md`
 - `generated/test_results.txt`
+- `generated/secure_coding_report.md`, `generated/secure_coding/findings.json`
 - 각 Agent 산출물 (해당 Phase까지 완료된 범위)
 
 ## 리뷰 관점
@@ -60,6 +61,13 @@ debugger가 한다.
   노출되지 않는가.
 - 존재하지 않는 CVE를 생성하지 않고, confidence 구분(예: 추정 vs 확인)이
   유지되는가.
+- secure_coding_report.md가 현재 변경 기준(`base`/`diff_hash`)으로 갱신되어 있는가. 없거나
+  오래됐으면 NEEDS_FIXES(사유: 보안 점검 미실행)로 둔다.
+- 열린(OPEN_*) High/Critical 항목이 있으면 NEEDS_FIXES다. 항목별 담당은 보고서의 소유 Agent를
+  따른다.
+- DISMISSED 항목 중 High 체크리스트(소유권, 스캔 범위, 아웃바운드 요청, 명령 실행)에 해당하는
+  것은 근거로 적힌 검증 위치가 실제 코드와 맞는지 표본으로 확인한다. CWE 분석을 처음부터
+  다시 하지는 않는다.
 
 ### 3. 테스트 신뢰성 (CLAUDE.md 10-7, AGENTS.md 10)
 
@@ -85,7 +93,8 @@ debugger가 한다.
   남긴다.
 - `NEEDS_FIXES` 항목은 CLAUDE.md 11번 표(Risk 계산 오류→analysis, Guide 내용
   오류→guide, Action 상태 오류→data/backend_api, Chatbot 오류→chatbot/backend_api,
-  UI 오류→frontend)에 따라 담당 Agent를 명시한다.
+  UI 오류→frontend)에 따라 담당 Agent를 명시한다. secure_coding 지적은 보고서의 소유 Agent를
+  그대로 쓴다.
 - 소유 영역을 넘어서는 재작업이나 계약 변경이 필요해 보이면 그 사실과 이유를
   review_report.md에 명시하고, 임의로 계약을 바꾸라고 지시하지 않는다 —
   Orchestrator 보고 대상임을 표시한다.
