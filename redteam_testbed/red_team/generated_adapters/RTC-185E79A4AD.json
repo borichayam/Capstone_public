@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-185E79A4AD",
+  "method": "PATCH",
+  "path": "/api/notifications/{notification_id}",
+  "route_fingerprint": "2cbc6c12b668897a",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "api/routers/notifications.py",
+    "line": 27,
+    "function": "generated.api.routers.notifications.update_notification",
+    "inputs": [
+      {
+        "name": "notification_id",
+        "kind": "path",
+        "annotation": "int"
+      },
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "NotificationUpdateRequest"
+      },
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication"
+    ]
+  },
+  "family": "owner_scoped_mutation",
+  "template_id": "AUTO-NOTIFICATION-UPDATE-OWNER",
+  "fixture_capabilities": [
+    "user_pair",
+    "foreign_notification",
+    "isolated_test_database"
+  ],
+  "positive_control": {
+    "actor": "user_b",
+    "target_ref": "notification_b",
+    "payload_profile": "notification_read_toggle",
+    "expected_effect": "notification_b_field_changes"
+  },
+  "attack": {
+    "actor": "user_a",
+    "target_ref": "notification_b",
+    "payload_profile": "notification_read_toggle",
+    "expected_effect": "notification_b_field_unchanged"
+  },
+  "observers": [
+    {
+      "kind": "database_snapshot",
+      "fields": [
+        "notifications.id",
+        "notifications.user_id",
+        "notifications.is_read"
+      ]
+    }
+  ],
+  "validator": "owner_mutation_unchanged",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

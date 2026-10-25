@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-D2E7A02CDB",
+  "method": "POST",
+  "path": "/api/auth/logout",
+  "route_fingerprint": "52399cfade452c1d",
+  "source_fingerprint": "d820282bff615e1c901a08f46d3f7905a01f959d0a838507e0ee2fc243c9713b",
+  "source": {
+    "file": "api/routers/auth.py",
+    "line": 77,
+    "function": "generated.api.routers.auth.logout",
+    "inputs": [
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication"
+    ]
+  },
+  "family": "authentication_lifecycle",
+  "template_id": "AUTO-AUTH-LOGOUT",
+  "fixture_capabilities": [
+    "user_pair",
+    "isolated_test_database"
+  ],
+  "positive_control": {
+    "actor": "user_a",
+    "target_ref": "logout_endpoint",
+    "payload_profile": "empty",
+    "expected_effect": "request_is_accepted"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "logout_endpoint",
+    "payload_profile": "empty",
+    "expected_effect": "request_is_rejected"
+  },
+  "observers": [
+    {
+      "kind": "response_shape",
+      "fields": [
+        "response.status",
+        "response.error_contract"
+      ]
+    }
+  ],
+  "validator": "authenticated_boundary_enforced",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

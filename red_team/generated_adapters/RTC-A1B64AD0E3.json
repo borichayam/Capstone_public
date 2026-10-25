@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-A1B64AD0E3",
+  "method": "PATCH",
+  "path": "/api/homes/{home_id}",
+  "route_fingerprint": "e700bdb585bedf70",
+  "source_fingerprint": "d820282bff615e1c901a08f46d3f7905a01f959d0a838507e0ee2fc243c9713b",
+  "source": {
+    "file": "api/routers/homes.py",
+    "line": 38,
+    "function": "generated.api.routers.homes.update_home",
+    "inputs": [
+      {
+        "name": "home_id",
+        "kind": "path",
+        "annotation": "int"
+      },
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "HomeUpdateRequest"
+      },
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication",
+      "permission_candidate"
+    ]
+  },
+  "family": "owner_scoped_mutation",
+  "template_id": "AUTO-HOME-UPDATE-OWNER",
+  "fixture_capabilities": [
+    "user_pair",
+    "owned_home_pair",
+    "isolated_test_database"
+  ],
+  "positive_control": {
+    "actor": "user_b",
+    "target_ref": "home_b",
+    "payload_profile": "home_name_update",
+    "expected_effect": "home_b_field_changes"
+  },
+  "attack": {
+    "actor": "user_a",
+    "target_ref": "home_b",
+    "payload_profile": "home_name_update",
+    "expected_effect": "home_b_field_unchanged"
+  },
+  "observers": [
+    {
+      "kind": "database_snapshot",
+      "fields": [
+        "homes.id",
+        "homes.owner_user_id",
+        "homes.name"
+      ]
+    }
+  ],
+  "validator": "owner_mutation_unchanged",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

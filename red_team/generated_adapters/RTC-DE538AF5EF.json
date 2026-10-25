@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-DE538AF5EF",
+  "method": "PATCH",
+  "path": "/api/users/me",
+  "route_fingerprint": "9501ceaa36d4f445",
+  "source_fingerprint": "d820282bff615e1c901a08f46d3f7905a01f959d0a838507e0ee2fc243c9713b",
+  "source": {
+    "file": "api/routers/users.py",
+    "line": 32,
+    "function": "generated.api.routers.users.update_me",
+    "inputs": [
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "UserUpdateRequest"
+      },
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication"
+    ]
+  },
+  "family": "self_scoped_mutation",
+  "template_id": "AUTO-USER-UPDATE-SELF",
+  "fixture_capabilities": [
+    "user_pair",
+    "isolated_test_database"
+  ],
+  "positive_control": {
+    "actor": "user_a",
+    "target_ref": "own_user",
+    "payload_profile": "timezone_update",
+    "expected_effect": "only_user_a_field_changes"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "own_user",
+    "payload_profile": "timezone_update",
+    "expected_effect": "user_a_field_unchanged"
+  },
+  "observers": [
+    {
+      "kind": "database_snapshot",
+      "fields": [
+        "users.id",
+        "users.timezone",
+        "other_fixture_users.timezone"
+      ]
+    }
+  ],
+  "validator": "self_mutation_auth_and_isolation",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

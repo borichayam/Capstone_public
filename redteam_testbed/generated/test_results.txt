@@ -1,0 +1,287 @@
+SafeHome — test_results.txt (Tester 산출물)
+=============================================
+
+실행 시각(UTC): 2026-09-11T07:15:00Z (재실행 — Orchestrator가 아래 3번
+섹션의 upsert_device MAC 미반영 버그를 수정(mac = COALESCE(?, mac) 추가)한
+뒤 재검증. 직전 실행은 2026-09-11T07:03:51Z, 그 이전은 2026-09-10T06:11:27Z)
+실행 환경: Windows 11 / Python 3.14.4 / pytest 9.0.3 / pytest-asyncio 1.3.0
+실행 명령:
+
+    python -m pytest generated/tests/ -v --tb=short
+
+작성 근거: CLAUDE.md, AGENTS.md, generated/plan.md, generated/acceptance_criteria.md,
+generated/spec_mapping.md, generated/shared/models.py, generated/api/schemas.py,
+generated/api/openapi.json, .claude/agents/tester.md, 및 각 구현 Agent 산출물
+(shared/, api/, scanner/, analyzer/, guide/, chatbot/, frontend/) 실제 코드 검토.
+
+---------------------------------------------------------------------------
+1. pytest 결과 요약
+---------------------------------------------------------------------------
+
+전체: 146 tests
+PASSED : 146
+FAILED : 0
+ERROR  : 0
+SKIPPED: 0
+
+이전 실행(2026-09-11T07:03:51Z)에서 발견된 FAILED 1건(3번 섹션)은
+Orchestrator가 data 소유 파일(generated/shared/db.py)을 고친 뒤 이번
+재실행에서 PASSED로 전환됐다 — 수정 내역은 3번 섹션 끝에 추가로 기록한다.
+
+경고(warning, 실패 아님) 3건 — 전부 기존 구현/의존성 라이브러리 유래이며
+테스트가 약화되어 발생한 것이 아님:
+  - generated/api/errors.py:60 — pydantic/starlette가 HTTP_422_UNPROCESSABLE_ENTITY를
+    deprecated 표기(신버전에서 HTTP_422_UNPROCESSABLE_CONTENT로 개명). 동작에는
+    영향 없음. backend_api 소유 영역, 기능 결함 아님.
+  - PyJWT InsecureKeyLengthWarning — 테스트가 의도적으로 32바이트 미만의 위조
+    시크릿으로 서명한 토큰을 만들어 거부되는지 검증하는 과정에서 발생(테스트
+    설계상 정상, 실제 앱 JWT_SECRET 길이와 무관).
+
+파일별 breakdown (PASSED 개수, FAILED는 별도 표기):
+
+    test_auth.py               13
+    test_ownership.py            7
+    test_scan.py                20
+    test_rpi_scanner.py         16
+    test_analysis.py            33
+    test_guide.py                15
+    test_actions.py               4
+    test_chatbot.py             21
+    test_security.py             9
+    test_integration.py           4
+    test_device_matching.py      4 PASSED (신규 — 4번 항목, Case 1은
+                                  db.py 수정 후 재실행에서 PASSED)
+    ------------------------------
+    합계                  146 PASSED, 0 FAILED
+
+---------------------------------------------------------------------------
+2. Frontend 검증
+---------------------------------------------------------------------------
+
+명령: cd generated/frontend && npm run typecheck
+결과: 통과 (tsc --noEmit, 에러 0건)
+
+명령: cd generated/frontend && npm run build
+결과: 통과 (next build, "Compiled successfully", 4/4 static pages 생성,
+      타입 체크/린트 포함 성공)
+
+---------------------------------------------------------------------------
+3. 실패 테스트 목록 (이번 회차: 없음 — 아래는 직전 회차에 있었던 실패의 기록)
+---------------------------------------------------------------------------
+
+[FIXED — 이번 회차부터 PASSED] test_device_matching.py::
+          TestCase1_ManualRegistrationThenFirstScanMatch::
+          test_scan_result_merges_into_manually_registered_device
+
+  배경: 사용자가 "수동 등록 기기와 추후 RPi 스캔 발견 기기가 중복 생성되지
+  않고 매칭/병합되어야 한다"는 요구사항의 실제 동작 여부를 확인해달라고
+  요청했다. 코드 조사 결과 이 동일성 판정 로직은
+  `generated/shared/db.py::upsert_device()`에 이미 구현돼 있었고, 수동
+  등록(`POST /api/homes/{home_id}/devices`)과 스캔 결과 반영 양쪽에서
+  공유되는 것도 확인했다. 4가지 시나리오를 실제로 테스트해본 결과 3개는
+  통과했지만 Case 1에서 구현 버그를 발견했다.
+
+  재현: mac이 없는 상태로 기기를 수동 등록(IP=192.168.3.10)한 뒤, 같은
+  IP + mac="AA:BB:CC:DD:EE:FF"로 `upsert_device`를 호출(스캔이 최초로
+  MAC을 발견한 상황을 시뮬레이션)하면, `home_id + ip + mac IS NULL`
+  조건으로 기존 row와 정확히 매칭되고 device_id는 그대로 재사용된다
+  (중복 생성은 발생하지 않음 — 이 부분은 정상). 그러나 매칭된 row를
+  갱신하는 UPDATE 문(`db.py` upsert_device, 약 401~405번째 줄)이 다음과
+  같이 `ip`, `hostname`(COALESCE), `last_seen_at`만 SET하고 `mac`은
+  SET하지 않는다:
+
+      UPDATE devices SET ip = ?, hostname = COALESCE(?, hostname),
+      last_seen_at = ? WHERE id = ?
+
+  그 결과 스캔이 실제로 발견한 MAC 주소가 DB에 전혀 반영되지 않고, 해당
+  기기의 `mac` 컬럼은 이후에도 계속 NULL로 남는다. 이는 두 가지 후속
+  문제로 이어진다: (1) 사용자에게 노출되는 기기 정보(MAC)가 스캔 이후에도
+  비어 있고, (2) 이 row는 영원히 "mac IS NULL" 매칭 경로로만 찾아지므로,
+  Case 2(동일 MAC, IP 변경)가 검증하는 "MAC으로 기기를 추적"하는 이점을
+  이 특정 row는 실질적으로 얻지 못한다(IP가 또 바뀌면 IP+mac-NULL 매칭
+  경로에 의존해야 하는데, 그 경로 자체는 계속 동작하므로 즉시 중복 생성으로
+  이어지지는 않지만, "MAC이 채워진다"는 사용자 요구사항 자체는 충족되지
+  않는다).
+
+  Tester는 구현 코드를 수정하지 않으므로(tester.md 1번) `db.py`를 고치지
+  않았고, assertion을 완화하거나 이 테스트를 skip하지도 않았다(CLAUDE.md
+  10번 절대금지 7). 담당: tester.md 실행 순서 표 기준 이 문제는 Action
+  상태/영속화 오류에 해당하므로 debugger가 `data`(db.py) 소유 영역
+  관례에서 수정해야 한다 — `UPDATE devices SET ip = ?, mac = COALESCE(?, mac),
+  hostname = COALESCE(?, hostname), last_seen_at = ? WHERE id = ?`처럼
+  mac도 갱신하도록 고치는 것이 후보 수정안으로 보이나, 이건 debugger/
+  Orchestrator가 판단할 사항이며 tester가 임의로 구현을 바꾸지 않는다.
+
+  Case 2/3/4는 모두 PASSED — MAC이 이미 채워진 기기의 IP 변경 추적(Case 2),
+  동일 IP·다른 MAC의 분리 생성과 기존 데이터 비파괴(Case 3), 사용자 지정
+  display_name/device_type이 스캔 이후에도 보존되는 것(Case 4)은 코드
+  검토대로 정상 동작을 확인했다.
+
+  [수정 완료] Orchestrator가 debugger 라우팅 표대로 data 소유 파일에서
+  국소 수정했다. `generated/shared/db.py::upsert_device()`의 UPDATE 문을
+  다음과 같이 고쳐 mac도 COALESCE로 갱신하도록 했다:
+
+      UPDATE devices SET ip = ?, mac = COALESCE(?, mac),
+      hostname = COALESCE(?, hostname), last_seen_at = ? WHERE id = ?
+
+  `python -m pytest generated/tests/ -q` 재실행 결과 146 passed, 0 failed
+  (1번 섹션 참고). 다른 assertion이나 테스트는 건드리지 않았다.
+
+이 1건을 제외하면 나머지 145개는 전부 PASSED(ERROR=0, SKIPPED=0)이며,
+아래 5번 섹션은 이번 실패와 무관하게 과거 회차에 실제로 발견한 버그성
+이슈가 아니라 "테스트 하네스 자체의 함정"으로 밝혀져 테스트 코드 쪽에서
+수정한 사례를 투명하게 남긴 것이다(구현을 바꾼 것이 아니라 테스트의
+가정이 틀렸던 경우들).
+
+---------------------------------------------------------------------------
+4. Acceptance Criteria ↔ 테스트 매핑 요약
+---------------------------------------------------------------------------
+
+acceptance_criteria.md §1 Auth              -> test_auth.py (13개)
+acceptance_criteria.md §2 Ownership/IDOR    -> test_ownership.py (7개)
+acceptance_criteria.md §3 Scan 정상/실패     -> test_scan.py (20개), test_rpi_scanner.py(agent_server 관련 4개)
+acceptance_criteria.md §4 Device             -> test_scan.py(수동/자동 등록 일부), test_integration.py,
+                                                 test_device_matching.py(수동 등록<->스캔 발견 매칭/병합,
+                                                 acceptance_criteria.md에 명시적 항목은 없으나 사용자
+                                                 요청으로 추가 — 4번 섹션(f) 참고)
+acceptance_criteria.md §5 Risk/SecurityIssue -> test_analysis.py (33개), test_integration.py
+acceptance_criteria.md §6 Guide/ActionPlan   -> test_guide.py (15개)
+acceptance_criteria.md §7 StepProgress       -> test_actions.py (4개)
+acceptance_criteria.md §8 Re-scan/Resolution -> test_actions.py, test_scan.py(rescan 2개), test_integration.py
+acceptance_criteria.md §9 Chatbot            -> test_chatbot.py (21개)
+acceptance_criteria.md §10 Security/Privacy  -> test_security.py (9개), test_rpi_scanner.py(mask_sensitive 4개)
+acceptance_criteria.md §11 Frontend/API 통합 -> test_integration.py + 2번 섹션 frontend build/typecheck
+acceptance_criteria.md §12 교차 원칙          -> test_scan.py(status/stage 분리, timeout lazy-eval),
+                                                 test_actions.py(StepProgress≠IssueResolution),
+                                                 test_ownership.py(다른 Home 데이터 접근 차단),
+                                                 test_chatbot.py(Context 혼입 차단)
+
+---------------------------------------------------------------------------
+5. 테스트 설계 관련 특이사항 (정직하게 기록 — 구현 변경 아님)
+---------------------------------------------------------------------------
+
+(a) httpx.ASGITransport의 `raise_app_exceptions` 기본값(True) 이슈
+    Starlette의 ServerErrorMiddleware는 미처리 예외 발생 시 등록된
+    Exception 핸들러로 500 JSON 응답을 만들어 보낸 "뒤에도" 같은 예외를
+    다시 raise한다(공식 문서화된 동작 — "테스트 클라이언트가 필요하면
+    에러를 볼 수 있도록"). 실제 운영 ASGI 서버(uvicorn)는 이 재-raise를
+    보지 않고 이미 전송된 500 응답만 클라이언트에 전달한다. 기본 설정의
+    테스트 클라이언트를 그대로 쓰면 "정상적으로 500이 안전하게 반환되는지"
+    검증하려는 테스트 자체가 Python 예외로 죽어버려 테스트를 작성할 수
+    없었다. conftest.py의 공유 `client` fixture에서
+    `httpx.ASGITransport(app=app, raise_app_exceptions=False)`로 설정해
+    실제 클라이언트가 보는 것과 동일하게(HTTP 응답만) 관찰하도록 했다.
+    이건 assertion을 약화시킨 것이 아니라, 실제 운영 환경과 동일한 관찰
+    방식으로 맞춘 것이다(test_security.py::
+    test_unhandled_exception_returns_generic_500_without_stack_trace가
+    바로 이 케이스를 검증한다 — 500이 오고, 그 본문에 절대 Stack
+    Trace/내부 경로/Secret이 없는지 확인).
+
+(b) EmailStr(email-validator)의 예약 TLD 거부
+    `.test`/`.local` 같은 RFC 2606 예약 TLD를 "실제 존재하지 않는(reserved)
+    도메인"으로 email-validator가 거부해, 테스트용 unique email에는
+    `example.com`(마찬가지로 IANA 예약 도메인이지만 email-validator가
+    허용)을 사용했다. 실제 이메일은 어디로도 발송되지 않는다(회원가입/
+    로그인 흐름은 이메일 발송을 하지 않음 — plan.md 8-6 UNRESOLVED 참고).
+
+(c) tester.md §7 "가중치 v1.0" 표와 실제 구현/승인값의 불일치 (보고, 임의
+    선택 아님)
+    `.claude/agents/tester.md` §7에 예시로 적힌 가중치 표(1.37/1.37/1.37/
+    1.16/0.98/1.37/1.16/0.82, cutoff 3.84/5.76/7.68)는 실제로 Orchestrator가
+    승인하고 구현된 값과 다르다. 실제 승인/구현값은
+    `generated/plan.md` §8-3("해결됨 — draft-v1 승인")과
+    `generated/analyzer/scoring_rules.py`(`SCORING_RULE_VERSION = "draft-v1"`)에
+    있다: 가중치 1.20/1.00/1.60/0.80/0.80/2.00/1.20/1.00, cutoff
+    2.40/4.80/7.20(둘 다 합계/상한 9.60은 동일). CP-006 체크포인트가
+    "draft-v1 가중치 Orchestrator 승인(plan.md 8-3 해결)"이라고 명시하므로,
+    이 draft-v1이 실제로 승인·구현된 값이라고 판단했다. AGENTS.md §1
+    "요구사항과 실제 코드가 충돌하면 임의 판단하지 않고 보고한다" 원칙에
+    따라, tester.md의 예시 표 대신 실제 구현/승인값을 기준으로
+    test_analysis.py를 작성했고 이 사실을 test_analysis.py 모듈 docstring과
+    여기에 명시적으로 남긴다. Orchestrator가 tester.md §7 표를 최신화하거나,
+    반대로 이 draft-v1 승인 자체를 재검토할지 판단이 필요하면 별도 결정이
+    필요하다 — Tester가 두 값 중 하나를 조용히 폐기하지 않았다.
+
+(d) `generated/tests/`가 그린필드였으므로 `__init__.py`를 추가해 정식
+    패키지로 만들었다(상대 import `from .conftest import ...`를 쓰기 위함).
+    이는 Tester 자신의 소유 디렉터리 내부 작업이며 다른 Agent의 계약을
+    건드리지 않는다.
+
+(e) 2026-09-10T06:11:27Z 재실행 — reviewer NEEDS_FIXES 대응으로 data/
+    backend_api/frontend가 plan.md §8-2에 따라 `homes.rpi_ip_address`
+    컬럼과 API 계약(schemas.py의 `HomeResponse.rpi_ip_address`,
+    openapi.json)을 추가한 뒤, `test_integration.py::
+    test_frontend_backend_dto_field_names_match_openapi_contract`가
+    하드코딩된 기대 필드 집합(`{"id","name","active_probing_consent",
+    "created_at"}`)에 새 필드가 빠져 1건 FAILED로 보고됐다. 이는 구현
+    버그가 아니라 승인된 계약 변경의 직접적 결과이므로, 실제
+    `HomeResponse`/`openapi.json`과 일치하도록 테스트의 기대 필드 집합에
+    `"rpi_ip_address"`를 추가했다(다른 assertion은 손대지 않음). 전체
+    스위트를 재실행해 142개 전부 PASSED(FAILED=0)를 확인했고, frontend
+    `npm run typecheck`/`npm run build`도 재확인해 통과를 유지함을
+    확인했다.
+
+(f) 2026-09-11T07:03:51Z 재실행 — 사용자가 "수동 등록 기기와 추후 RPi 스캔
+    발견 기기가 중복 생성되지 않고 매칭/병합되어야 한다"는 요구사항의 실제
+    구현 여부를 확인해달라고 요청했다. 코드 조사 결과 이 동일성 판정
+    로직(`generated/shared/db.py::upsert_device()`)은 이미 구현돼 있고
+    수동 등록/스캔 반영 양쪽 경로에서 공유되는 것도 확인했으나,
+    acceptance_criteria.md에는 이 4가지 시나리오를 직접 검증하는 항목이
+    없었으므로 신규 파일 `generated/tests/test_device_matching.py`
+    (4 tests, 기존 conftest.py의 client/conn/home fixture 재사용)를
+    추가해 (1) 수동 등록 후 최초 스캔 매칭, (2) 동일 MAC·IP 변경 시 동일
+    기기 인식, (3) 동일 IP·다른 MAC은 별개 기기로 분리(기존 데이터
+    비파괴), (4) 사용자 지정 display_name/device_type이 스캔 이후에도
+    보존되는지를 검증했다. 이 중 (1)에서 실제 구현 버그를 발견해 FAILED로
+    정직하게 기록했다(3번 섹션 참고 — assertion을 완화하거나 테스트를
+    skip하지 않음). frontend 관련 변경은 이번 회차에 없었으므로 2번
+    섹션의 frontend typecheck/build 결과는 직전(2026-09-10) 확인 결과를
+    유지한다(이번 회차에 재실행하지 않음 — frontend 코드에 아무 변경이
+    없었기 때문).
+
+---------------------------------------------------------------------------
+6. 검증하지 못한 것 / 범위 밖 (정직하게 기록)
+---------------------------------------------------------------------------
+
+- 실제 라즈베리파이 하드웨어에서의 nmap 스캔 자체(물리 네트워크 탐색)는
+  이 테스트 환경(Windows, RPi 물리 접근 불가)에서 재현할 수 없다.
+  `generated/scanner/scanner.py`의 순수 검증 로직(check_network 3중 검증,
+  mask_sensitive, collect_auth_probe)과 `generated/scanner/agent_server.py`의
+  HTTP 계약(token 검증, target_scope 검증, scan_id 중복 방지)은
+  monkeypatch로 OS 인터페이스 조회만 대체해 실제 코드 그대로 검증했다.
+  CP-005에 기록된 실제 RPi(10.207.19.141) 대상 스모크 테스트는 rpi_scanner
+  Agent 자신의 구현 단계 산출물이며, Tester는 그 결과를 재실행하지 않고
+  코드 정적/로직 검증으로 보완했다.
+- 실제 OpenAI API 호출(SSE 스트리밍 응답 내용 자체)은 OPENAI_API_KEY를
+  설정하지 않은 채로 테스트해 `chatbot.py`가 문서화한 "키 없음" 폴백
+  경로(안전한 안내 메시지 + [DONE])만 검증했다. SSE 프레이밍/버퍼링/
+  Context 격리 로직 자체는 LLM 응답 내용과 무관하게 결정적으로 테스트했다.
+  실제 LLM 응답 품질/실제 네트워크 스트리밍 타이밍은 검증 범위 밖이다.
+- 실제 NVD(CVE) 조회, 실제 macvendors.com(OUI) 조회도 네트워크 의존적이라
+  테스트에서는 호출되지 않도록(제품명 없음 등으로 후보 자체가 생성되지
+  않도록) 구성했다 — `cve_matcher`/`vendor_lookup`의 "조회 실패 ≠ 결과
+  없음" 구분 로직은 유닛 테스트(test_analysis.py의 assess_cve 관련
+  테스트)로 함수 단위 검증했다.
+- Frontend와 실제 Backend를 둘 다 기동해 브라우저로 end-to-end 클릭
+  흐름을 도는 것(Playwright 등)은 이번 회차에 수행하지 않았다.
+  `npm run typecheck`/`npm run build` 통과와, Backend가 실제로 반환하는
+  JSON 필드가 schemas.py/openapi.json과 일치하는지(DTO 계약)를
+  test_integration.py에서 확인하는 것으로 대체했다.
+
+---------------------------------------------------------------------------
+7. Final Gate 대상 항목 중 tester가 직접 확인한 것
+---------------------------------------------------------------------------
+
+[v] pytest 결과 FAILED=0 (146 passed — upsert_device MAC 미반영 버그
+    수정 후 재검증 완료, 3번 섹션 참고)
+[v] frontend build/typecheck 통과 (본 파일 2번 섹션 — 2026-09-10 확인
+    결과 유지, 이번 회차 frontend 변경 없음)
+[ ] reviewer APPROVED — reviewer 담당, tester 범위 아님
+[ ] Secret/운영데이터 미포함 최종 확인 — reviewer/github_backup 담당이나,
+    test_security.py가 1차 정적 검사(하드코딩 시크릿, .env, DB 커밋)를
+    수행함
+[ ] 릴리스 노트/롤백 정보/Checkpoint 정리 — Orchestrator 담당
+
+FAILED=0은 Tester 자신의 완료 조건이 아니라 Final Gate 조건이다(tester.md
+§16). Tester의 완료 조건은 테스트를 정확히 실행하고 결과를 정직하게
+기록하는 것이며, 위 결과가 그것이다.

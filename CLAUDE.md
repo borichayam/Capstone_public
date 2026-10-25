@@ -77,6 +77,13 @@ data = 상태 저장     backend_api = 권한과 연결   chatbot = 설명   fro
 
 guide와 chatbot은 별도 Agent다. 하나가 다른 하나를 겸하지 않는다.
 
+이 12개는 `generated/`를 1:1 소유해 애플리케이션을 만드는 구현 에이전트다. 보안 검증은 구현 에이전트 수에 포함하지 않는 별도 서브시스템으로 분리한다. **security_orchestrator**가 보안 흐름을 조율하고 **red_team**이 실제 격리 공격 검증을 수행한다. red_team은 `generated/`를 읽기/import만 하고 저장소 최상위 `red_team/`만 소유한다. 상세는 `.claude/agents/security_orchestrator.md`, `.claude/agents/red_team.md`, `security/README.md`에 있다. 둘 다 github_backup의 애플리케이션 산출물 대상이 아니다.
+
+| Agent | 역할 |
+|---|---|
+| security_orchestrator | 구현 계층 밖에서 보안 파이프라인·보고·향후 secure_coding 연계를 조율 (`security/` 문서 소유) |
+| red_team | 코드 분석 기반 공격 표면·위협 모델·Attack Memory·승인 상태·격리 공격 실행·판정·Reflection·영향 분석 (`red_team/` 소유, generated/ read-only) |
+
 ## 4. Agent 책임 경계
 
 rpi_scanner는 인터페이스와 Gateway, 허용 범위를 확인하고 host discovery, port scan, service detection, TLS 정보 수집, 제한된 auth probe를 수행한다. auth probe는 사용자가 명시적으로 동의한, 계정 잠금이나 서비스 장애를 일으키지 않는 비파괴 검증만 허용한다 — 무제한 비밀번호 대입이나 기본 계정 무차별 추측, 인증 우회 시도는 금지한다(세부 allowlist는 rpi_scanner.md 참고). CVE 조회나 위험도 계산, 가이드 생성, LLM 호출은 하지 않는다.
@@ -132,10 +139,13 @@ planner → data → backend_api ──────────────→ f
               rpi_scanner → analysis ──┬→ guide ──┤
                                         └→ chatbot ┘
                        ↓
-        tester → reviewer → debugger (최대 3회 반복)
-                       ↓
-                  github_backup
+        tester ──→ reviewer → debugger (최대 3회 반복)
+ security_orchestrator ──→ red_team ──↗
+                                  ↓
+                     github_backup
 ```
+
+security_orchestrator는 tester와 같은 검증 단계에서 시작해 red_team 실행과 산출물을 조율한다. 앱이 import·기동 가능하면(data·backend_api·analysis 완료) 되고 frontend는 필요 없다. red_team의 JSON/MD 보고서와 Attack Memory는 `red_team/reports/`(gitignore)에 남는다. 발견한 모든 루트를 Memory에 남겨도 승인 registry와 격리 어댑터가 모두 있는 `READY`만 실행한다. 종료 시 보류 루트의 승인 제안서를 사용자에게 제시하고, 선택한 승인은 다음 run에서부터만 적용한다. 공격 범위 승인은 앱 코드 패치 승인이 아니다. `VULNERABLE` 발견은 security_orchestrator가 reviewer/사용자에게 전달하고 해당 소유 에이전트를 통한 수정을 조율한다. red_team과 security_orchestrator는 코드를 자동 패치하지 않으며 12개 에이전트 Final Gate 산출물이나 github_backup 대상이 아니다.
 
 frontend는 backend_api가 끝나면 rpi_scanner→analysis→guide/chatbot 체인과 병렬로 시작할 수 있고, guide와 chatbot 결과가 나오는 대로 붙여나간다. guide나 chatbot이 다 끝나기를 기다렸다가 frontend를 시작할 필요는 없다 — API 계약만 있으면 된다.
 
@@ -146,7 +156,9 @@ chatbot은 backend_api와 analysis가 준비되면 시작한다. guide가 먼저
 | Agent | 필수 선행 조건 |
 |---|---|
 | tester | 적용되는 모든 구현 Agent의 산출물 |
-| reviewer | tester의 테스트 결과 |
+| security_orchestrator | data·backend_api·analysis 완료(앱 기동 가능). tester와 병렬 가능 |
+| red_team | security_orchestrator 요청, 격리 테스트 환경과 승인 범위 |
+| reviewer | tester의 테스트 결과, security_orchestrator가 전달한 red_team 보고서(VULNERABLE 발견 시) |
 | debugger | 실패한 테스트 또는 reviewer의 NEEDS_FIXES |
 | github_backup | Final Gate 통과 |
 
