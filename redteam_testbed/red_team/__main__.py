@@ -152,6 +152,13 @@ def _prompt_for_approvals(proposal_path: pathlib.Path, registry_path: pathlib.Pa
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows terminals may still default to CP949.  Reports remain UTF-8, and
+    # console-only summaries replace an unsupported glyph instead of failing
+    # after a completed security run.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
     args = _parse_args(argv)
 
     config_kwargs = {}

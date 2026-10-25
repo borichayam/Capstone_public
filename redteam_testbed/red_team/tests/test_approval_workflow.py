@@ -84,19 +84,19 @@ def test_approval_of_existing_adapter_applies_only_when_next_plan_is_built(tmp_p
     first = build_plan(config)
     candidate = next(c for c in first.report["candidates"] if c["target"] == "GET /api/users/me")
     assert candidate["status"] == "PENDING_APPROVAL"
-    assert all(s.target["path_template"] != target[1] for s in first.scenarios)
+    assert all((s.target["method"], s.target["path_template"]) != target for s in first.scenarios)
     proposal = build_approval_proposal(first.report, "run")
     offered = next(c for c in proposal["candidates"] if c["candidate_id"] == candidate["candidate_id"])
     assert offered["next_state_if_approved"] == "READY_NEXT_RUN"
     approve_candidates(proposal, [candidate["candidate_id"]], registry)
     # The existing plan is immutable; approval is consumed by a newly built next-run plan.
-    assert all(s.target["path_template"] != target[1] for s in first.scenarios)
+    assert all((s.target["method"], s.target["path_template"]) != target for s in first.scenarios)
     second = build_plan(RedTeamConfig(approval_registry_path=registry, report_dir=tmp_path / "reports"))
     assert next(c for c in second.report["candidates"] if c["target"] == "GET /api/users/me")["status"] == "READY"
     assert any(s.target["path_template"] == target[1] for s in second.scenarios)
 
 
-def test_approved_candidate_without_adapter_remains_non_executable(tmp_path):
+def test_approved_candidate_with_reviewed_runtime_is_executable_next_run(tmp_path):
     registry = tmp_path / "empty_registry.json"
     registry.write_text('{"schema_version":1,"approvals":[]}', encoding="utf-8")
     config = RedTeamConfig(approval_registry_path=registry, report_dir=tmp_path / "reports")
@@ -106,5 +106,8 @@ def test_approved_candidate_without_adapter_remains_non_executable(tmp_path):
     approve_candidates(proposal, [candidate["candidate_id"]], registry)
     second = build_plan(RedTeamConfig(approval_registry_path=registry, report_dir=tmp_path / "reports"))
     updated = next(c for c in second.report["candidates"] if c["target"] == "DELETE /api/users/me")
-    assert updated["status"] == "APPROVED_PENDING_ADAPTER"
-    assert not second.scenarios
+    assert updated["status"] == "READY"
+    assert any(
+        (s.target["method"], s.target["path_template"]) == ("DELETE", "/api/users/me")
+        for s in second.scenarios
+    )

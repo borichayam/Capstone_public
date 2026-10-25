@@ -10,7 +10,8 @@ Target application
   → Attack scenario planning
   → Attack Memory (all discovered routes)
   → Approval registry + adapter check
-      ├─ approved → deterministic adapter generation → runtime validation
+      ├─ approved → reviewed declarative spec generation
+      │              → actual runtime capability/mock/service validation
       ├─ READY → Policy gate → Attack execution
       └─ PENDING_APPROVAL / STALE / APPROVED_PENDING_ADAPTER → hold
   → Result validation
@@ -24,6 +25,13 @@ Target application
 - `red_team/reports/attack_memory.jsonl`: 발견과 실행 이력. 승인 근거가 아니며 범위를 늘리지 못한다.
 - `red_team/approval_registry.json`: 사용자가 승인한 메서드·경로·소스 지문. 다음 실행에서부터만 적용된다.
 - `red_team/generated_adapters/`: 승인 후 분석 근거에서 자동 컴파일한 fixture·대조군·공격·observer·validator·mock 사양. 런타임 안전성 검증을 통과해야 실행한다.
+
+승인된 후보는 `adapter_builder`가 메서드·경로·함수·소스 지문까지 검토된 catalog와
+일치시킨 뒤 선언형 spec으로 만든다. spec 생성 성공은 실행 가능을 뜻하지 않는다.
+runtime은 spec이 요구하는 fixture provider, 상태 observer, validator, teardown,
+정확한 mock seam과 대상 서비스의 ASGI transport가 실제로 준비됐는지 확인한다.
+하나라도 부족하면 `APPROVED_PENDING_ADAPTER`, 변조되거나 현재 코드와 맞지 않으면
+`GENERATION_FAILED`로 남기며 요청을 보내지 않는다.
 
 각 실행 보고서, 승인 제안서, Attack Memory는 `red_team/reports/`에 저장되며
 Git 대상이 아니다. 메모리는 토큰, 자격증명, 응답 본문, 실제 사용자
@@ -77,6 +85,7 @@ Codex 앱 자체가 표시하는 명령 실행 권한 승인은 로컬 도구 �
 | Agent | 책임 | 코드 수정 권한 |
 |---|---|---|
 | security_orchestrator | 보안 단계와 결과 전달 조율 | `security/` 문서만 |
+| adapter_builder | 승인 후보의 검토된 선언형 spec 생성과 runtime capability 검증 | `red_team/`의 adapter 계층만 |
 | red_team | 격리 환경에서 공격 검증과 증거 수집 | `red_team/`만 |
 | secure_coding (향후) | 수정 제안과 보안 회귀 테스트 설계 | 제안 산출물만 |
 | 기존 소유 Agent/debugger | 승인된 실제 패치 적용 | 자신의 소유 영역만 |

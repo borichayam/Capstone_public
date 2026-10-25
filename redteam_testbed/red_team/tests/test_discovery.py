@@ -126,10 +126,11 @@ async def test_discovery_executes_without_loading_fixed_sequence(monkeypatch):
         raise AssertionError("discovery must not load the fixed sequence")
     monkeypatch.setattr("red_team.orchestrator.load_scenarios", forbidden)
     plan = build_plan(RedTeamConfig())
-    assert len(plan.scenarios) == 17
+    assert len(plan.scenarios) == 37
     results, _, _ = await run(RedTeamConfig(), plan=plan)
-    assert len(results) == 17
-    assert all(r.outcome is Outcome.SECURE for r in results)
+    assert len(results) == 37
+    assert sum(r.outcome is Outcome.VULNERABLE for r in results) == 4
+    assert sum(r.outcome is Outcome.SECURE for r in results) == 33
     assert all(r.generation_status is GenerationStatus.CODE_ANALYSIS for r in results)
     assert all(r.evidence["source_analysis"]["function"] for r in results)
 
@@ -169,7 +170,7 @@ def test_cli_analysis_only_and_direct_main_do_not_touch_existing_db(tmp_path):
     report = json.loads(next(dest.glob("redteam_report_*.json")).read_text(encoding="utf-8"))
     assert report["results"] == []
     assert not report["analysis"]["execution_started"]
-    assert len(report["analysis"]["execution_order"]) == 17
+    assert len(report["analysis"]["execution_order"]) == 37
 
 
 def test_cli_default_is_discovery_and_isolates_existing_db(tmp_path):
@@ -183,10 +184,11 @@ def test_cli_default_is_discovery_and_isolates_existing_db(tmp_path):
     assert db.read_bytes() == b"must remain unchanged"
     report = json.loads(next(dest.glob("redteam_report_*.json")).read_text(encoding="utf-8"))
     assert report["analysis"]["execution_started"]
-    assert len(report["results"]) == 17
+    assert len(report["results"]) == 37
     assert all(r["generation_status"] == "CODE_ANALYSIS" for r in report["results"])
-    assert all(r["outcome"] == "SECURE" for r in report["results"])
+    assert sum(r["outcome"] == "VULNERABLE" for r in report["results"]) == 4
+    assert sum(r["outcome"] == "SECURE" for r in report["results"]) == 33
     assert report["analysis"]["pipeline"]["attack_memory"] == "UPDATED"
     assert report["analysis"]["threat_model"]
-    assert report["analysis"]["memory_after_run"]["records_written"] == 17
+    assert report["analysis"]["memory_after_run"]["records_written"] == 37
     assert (dest / "attack_memory.jsonl").exists()

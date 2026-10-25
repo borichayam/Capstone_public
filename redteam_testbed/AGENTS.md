@@ -13,5 +13,11 @@
 - 실제 네트워크, 운영 DB, 실제 계정이나 기기는 사용하지 않는다.
 
 실행과 승인 절차는 `security/README.md`, 세부 역할은
-`.claude/agents/security_orchestrator.md`와 `.claude/agents/red_team.md`를 따른다.
+`.claude/agents/security_orchestrator.md`, `.claude/agents/adapter_builder.md`,
+`.claude/agents/red_team.md`를 따른다.
+
+승인은 공격 검증 범위만 연다. 승인된 후보도 `adapter_builder`가 검토된 선언형
+spec으로 만들고 실제 격리 runtime capability와 정확한 mock seam을 확인하기 전에는
+실행하지 않는다. capability가 부족하거나 소스 정체성이 달라진 후보는 fail closed로
+보류한다.
 

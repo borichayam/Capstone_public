@@ -277,7 +277,7 @@ TEMPLATES: tuple[AdapterTemplate, ...] = (
         "scanner_internal_auth_and_no_unmocked_probe",
         (
             _mock("generated.scanner.agent_server._run_scan_background", "record_arguments_without_network_scan", "exactly_one_control_and_zero_attack_calls"),
-            _mock("generated.scanner.agent_server.check_network", "return_fixed_local_network_validation", "no_interface_or_network_access"),
+            _mock("generated.scanner.agent_server.scanner.get_interface_network", "return_fixed_local_network_validation", "no_interface_or_network_access"),
         ),
     ),
 )

@@ -91,6 +91,8 @@ async def _run_one(
     executor: HttpExecutor,
     gate: PolicyGate,
     fixtures: Fixtures,
+    db_path: str,
+    generated_specs: dict[str, Any] | None,
     run_id: str,
     config_hash: str,
 ) -> ScenarioResult:
@@ -117,8 +119,68 @@ async def _run_one(
         )
 
     executor.reset_budget()
-    validator = VALIDATORS[scenario.validator]
     extra: dict[str, Any] = {}
+
+    if scenario.validator == "generated_declarative":
+        from .generated_adapter_runner import (
+            GeneratedAdapterRunContext,
+            run_generated_adapter,
+        )
+
+        adapter_id = str(scenario.fixture.get("generated_adapter_id") or "")
+        spec = (generated_specs or {}).get(adapter_id)
+        if spec is None:
+            return ScenarioResult(
+                scenario_id=scenario.scenario_id,
+                outcome=Outcome.GENERATION_FAILED,
+                generation_status=GenerationStatus.GENERATION_FAILED,
+                execution_status=ExecutionStatus.NOT_EXECUTED,
+                target=target_str,
+                hypothesis=scenario.hypothesis,
+                security_invariant=scenario.security_invariant,
+                positive_control={},
+                evidence={"adapter_spec_loaded": False},
+                reason="reviewed generated adapter specification is unavailable",
+                reproduction={"steps": [], "expected": None, "actual": "not executed"},
+                observed_at=_now_iso(), run_id=run_id, config_hash=config_hash,
+            )
+        runtime = await run_generated_adapter(
+            spec,
+            GeneratedAdapterRunContext(
+                api_executor=executor,
+                fixtures=fixtures,
+                db_path=db_path,
+                scenario=scenario,
+                ctx=ctx,
+            ),
+        )
+        return ScenarioResult(
+            scenario_id=scenario.scenario_id,
+            outcome=runtime.outcome,
+            generation_status=GenerationStatus.CODE_ANALYSIS,
+            execution_status=(ExecutionStatus.ERROR if runtime.evidence.get("error_type")
+                              else ExecutionStatus.COMPLETED),
+            target=target_str,
+            hypothesis=scenario.hypothesis,
+            security_invariant=scenario.security_invariant,
+            positive_control=runtime.positive_control,
+            evidence={**runtime.evidence, "source_analysis": scenario.source_evidence},
+            reason=runtime.reason,
+            reproduction={
+                "steps": [
+                    f"검토된 어댑터 {scenario.fixture.get('template_id')}의 대조군 실행",
+                    f"동일 어댑터의 승인된 공격 요청 실행",
+                    "격리 상태 또는 mock 호출 기록 비교",
+                ],
+                "expected": "공격이 차단되고 보호 상태가 변하지 않음",
+                "actual": runtime.reason,
+            },
+            observed_at=_now_iso(),
+            run_id=run_id,
+            config_hash=config_hash,
+        )
+
+    validator = VALIDATORS[scenario.validator]
 
     try:
         if scenario.validator == "scan_cross_user_idor":
@@ -200,13 +262,15 @@ async def _run_scan_scenario(scenario, executor, fixtures, ctx, extra):
 
 async def _run_with_reflection(scenario: Scenario, *, executor: HttpExecutor, gate: PolicyGate,
                                fixtures: Fixtures, run_id: str, config_hash: str,
-                               max_replans: int) -> ScenarioResult:
+                               max_replans: int, db_path: str = "",
+                               generated_specs: dict[str, Any] | None = None) -> ScenarioResult:
     """Run once, then retry only a transient/control failure without changing scope."""
     attempts: list[dict[str, Any]] = []
     replans: list[dict[str, Any]] = []
     used = 0
     while True:
         result = await _run_one(scenario, executor=executor, gate=gate, fixtures=fixtures,
+                                db_path=db_path, generated_specs=generated_specs,
                                 run_id=run_id, config_hash=config_hash)
         attempts.append(attempt_summary(result, len(attempts) + 1))
         reflection = reflect(result, replans_used=used, max_replans=max_replans)
@@ -236,19 +300,27 @@ async def run(config: RedTeamConfig | None = None, *, plan=None) -> tuple[list[S
     await data_db.init_db(db_path)
 
     scenarios = load_scenarios(config.scenarios_dir) if plan is None else plan.scenarios
+    generated_specs: dict[str, Any] = {}
     if plan is not None:
+        from .adapter_store import load_adapter_specs
+        generated_specs = load_adapter_specs(config.generated_adapters_dir)
+    if plan is not None:
+        scanner_agent = None
+        if any(s.fixture.get("service") == "scanner" for s in scenarios):
+            from generated.scanner import agent_server as scanner_agent
         # Verify the source evidence describes the actual in-process app, not a stale
         # OpenAPI file or an unmounted/renamed decorator. Fail closed on mismatches.
         source_root = pathlib.Path(__file__).resolve().parents[1] / "generated"
-        try:
-            from fastapi.routing import iter_route_contexts
-        except ImportError:  # Older FastAPI stores flattened APIRoute objects.
-            runtime_routes = list(app.routes)
-        else:
-            runtime_routes = list(iter_route_contexts(app.routes))
         verified = []
         for scenario in scenarios:
             evidence = scenario.source_evidence
+            selected_app = scanner_agent.app if scenario.fixture.get("service") == "scanner" else app
+            try:
+                from fastapi.routing import iter_route_contexts
+            except ImportError:  # Older FastAPI stores flattened APIRoute objects.
+                runtime_routes = list(selected_app.routes)
+            else:
+                runtime_routes = list(iter_route_contexts(selected_app.routes))
             matches = [r for r in runtime_routes if getattr(r, "path", None) == scenario.target["path_template"]
                        and scenario.target["method"] in getattr(r, "methods", set())]
             valid = len(matches) == 1
@@ -284,6 +356,8 @@ async def run(config: RedTeamConfig | None = None, *, plan=None) -> tuple[list[S
                     executor=executor,
                     gate=gate,
                     fixtures=fixtures,
+                    db_path=db_path,
+                    generated_specs=generated_specs,
                     run_id=run_id,
                     config_hash=config_hash,
                     max_replans=config.limits.max_replans,

@@ -17,7 +17,7 @@ from .threat_model import build_threat_model
 from .approvals import approval_state, candidate_id, registry_index, route_fingerprint
 from .adapter_generator import generate_adapter_spec
 from .adapter_store import load_adapter_specs, save_adapter_spec
-from .generated_runtime import CompileResult, DEFERRED, compile_generated_adapter
+from .generated_runtime import compile_generated_adapter
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "generated"
 # Adapters encode fixture identity and evidence-based validation, not discovery order.
@@ -106,19 +106,12 @@ def build_plan(config: RedTeamConfig, source_root: Path = SOURCE_ROOT) -> Discov
                 stored_specs[route_candidate_id] = spec
                 generation_summary["artifacts"].append(str(artifact_path))
             generation_summary[spec.generation_status.lower()] += 1
-            runtime_capabilities = set()
-            if "isolated_test_database" in spec.fixture_capabilities:
-                runtime_capabilities.add("isolated_state")
-            if spec.mocks:
-                runtime_capabilities.add("external_mock")
-            if "disposable_resource" in spec.fixture_capabilities:
-                runtime_capabilities.add("disposable_destructive_fixture")
-            if route["function"].startswith("generated.scanner."):
-                generated_compile = CompileResult(
-                    DEFERRED, "scanner service requires a separate isolated ASGI transport")
-            else:
-                generated_compile = compile_generated_adapter(
-                    spec, capabilities=frozenset(runtime_capabilities))
+            # A persisted spec may describe required isolation, but it cannot
+            # grant itself runtime capabilities.  The code-owned reviewed
+            # registry in generated_runtime is the sole capability source.
+            # It also selects the API or Scanner ASGI service by exact template
+            # identity, so Scanner routes no longer need a blanket defer here.
+            generated_compile = compile_generated_adapter(spec)
             candidate["adapter_generation"] = {
                 "status": spec.generation_status,
                 "reason": spec.generation_reason,

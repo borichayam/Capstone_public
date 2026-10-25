@@ -122,11 +122,11 @@ def test_approved_candidates_are_automatically_generated_for_the_next_plan(tmp_p
     summary = plan.report["adapter_generation"]
     assert summary["attempted"] == 22
     assert summary["generated"] == 22
-    assert summary["ready"] == 2
-    assert summary["runtime_deferred"] == 20
+    assert summary["ready"] == 22
+    assert summary["runtime_deferred"] == 0
     assert len(load_adapter_specs(adapter_dir)) == 22
-    assert sum(c["status"] == "READY" for c in plan.report["candidates"]) == 17
-    assert sum(c["status"] == "APPROVED_PENDING_ADAPTER" for c in plan.report["candidates"]) == 20
+    assert sum(c["status"] == "READY" for c in plan.report["candidates"]) == 37
+    assert sum(c["status"] == "APPROVED_PENDING_ADAPTER" for c in plan.report["candidates"]) == 0
     # A second plan consumes the persisted deterministic specs and does not rewrite them.
     second = build_plan(config)
     assert second.report["adapter_generation"]["artifacts"] == []

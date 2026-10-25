@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, is_dataclass
 from typing import Any, Mapping
 
+from .adapter_catalog import TEMPLATES
 from .executor import ExecutionRecord, HttpExecutor
 from .schemas import Outcome, Scenario
 
@@ -36,6 +37,7 @@ class CompileResult:
     expected_body: dict[str, Any] = field(default_factory=dict)
     response_contract: dict[str, Any] = field(default_factory=dict)
     capabilities_used: tuple[str, ...] = ()
+    service: str | None = None
 
     @property
     def ready(self) -> bool:
@@ -108,6 +110,211 @@ def _capabilities(spec: Mapping[str, Any]) -> set[str]:
     return {str(value) for value in raw} if isinstance(raw, (list, tuple, set)) else set()
 
 
+@dataclass(frozen=True)
+class ReviewedRuntime:
+    """Installed interpreter metadata for one reviewed declarative template.
+
+    Persisted adapter JSON may request symbolic capabilities, but only this
+    code-owned registry grants them.  A generated file therefore cannot make
+    itself executable by claiming a fixture, transport, or mock capability.
+    """
+
+    template_id: str
+    handler_id: str
+    service: str
+    capabilities: tuple[str, ...]
+
+
+_SCANNER_TEMPLATE_IDS = frozenset({
+    "AUTO-SCANNER-HEALTH",
+    "AUTO-SCANNER-START-INTERNAL",
+})
+
+_REVIEWED_TEMPLATE_IDS = frozenset({
+    "AUTO-STEP-PROGRESS-OWNER",
+    "AUTO-AUTH-LOGIN",
+    "AUTO-AUTH-LOGOUT",
+    "AUTO-AUTH-RESET-CONFIRM",
+    "AUTO-AUTH-RESET-REQUEST",
+    "AUTO-AUTH-SIGNUP",
+    "AUTO-CHAT-CONTEXT-OWNER",
+    "AUTO-CHAT-MESSAGE-OWNER",
+    "AUTO-DEVICE-UPDATE-OWNER",
+    "AUTO-HOME-CREATE-SCOPE",
+    "AUTO-HOME-UPDATE-OWNER",
+    "AUTO-DEVICE-CREATE-OWNER",
+    "AUTO-NOTIFICATION-UPDATE-OWNER",
+    "AUTO-RPI-RESULT-INTERNAL",
+    "AUTO-RPI-PROGRESS-INTERNAL",
+    "AUTO-SCAN-CANCEL-OWNER",
+    "AUTO-USER-DELETE-SELF",
+    "AUTO-USER-UPDATE-SELF",
+    "AUTO-NOTIFICATION-SETTINGS-SELF",
+    "AUTO-API-HEALTH",
+    "AUTO-SCANNER-HEALTH",
+    "AUTO-SCANNER-START-INTERNAL",
+})
+
+_CATALOG_BY_ID = {template.template_id: template for template in TEMPLATES}
+if set(_CATALOG_BY_ID) != set(_REVIEWED_TEMPLATE_IDS):
+    missing = sorted(set(_CATALOG_BY_ID) - set(_REVIEWED_TEMPLATE_IDS))
+    unknown = sorted(set(_REVIEWED_TEMPLATE_IDS) - set(_CATALOG_BY_ID))
+    raise RuntimeError(
+        "generated runtime registry/catalog mismatch "
+        f"(uninstalled={missing}, unknown={unknown})"
+    )
+
+
+REVIEWED_RUNTIME_REGISTRY: dict[str, ReviewedRuntime] = {
+    template_id: ReviewedRuntime(
+        template_id=template_id,
+        # The declarative runner resolves this ID through its code-owned
+        # handler table.  It must never be taken from persisted adapter data.
+        handler_id=template_id,
+        service="scanner" if template_id in _SCANNER_TEMPLATE_IDS else "api",
+        capabilities=tuple(sorted({
+            "declarative_runtime",
+            *(f"fixture:{name}" for name in _CATALOG_BY_ID[template_id].fixture_capabilities),
+            *(f"mock:{mock.seam}" for mock in _CATALOG_BY_ID[template_id].mock_requirements),
+            f"transport:{'scanner' if template_id in _SCANNER_TEMPLATE_IDS else 'api'}",
+        })),
+    )
+    for template_id in sorted(_REVIEWED_TEMPLATE_IDS)
+}
+
+
+def reviewed_runtime_for(template_id: str | None) -> ReviewedRuntime | None:
+    """Return installed runtime metadata without consulting generated JSON."""
+
+    return REVIEWED_RUNTIME_REGISTRY.get(str(template_id or ""))
+
+
+def _as_plain(value: Any) -> Any:
+    if is_dataclass(value) and not isinstance(value, type):
+        return _json_shape(asdict(value))
+    if isinstance(value, Mapping):
+        return {str(key): _json_shape(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_json_shape(item) for item in value]
+    return value
+
+
+def _json_shape(value: Any) -> Any:
+    """Normalize reviewed dataclasses exactly as JSON persistence does."""
+
+    return _as_plain(value)
+
+
+def _canonical_mock(value: Any) -> Any:
+    item = _json_shape(value)
+    if isinstance(item, dict) and item.get("seam") == "generated.scanner.agent_server.check_network":
+        # One schema-v1 artifact used a non-existent dotted alias.  Accept only
+        # that exact legacy spelling and bind it to the reviewed callable.
+        item = dict(item)
+        item["seam"] = "generated.scanner.agent_server.scanner.get_interface_network"
+    return item
+
+
+def _compile_reviewed_adapter(spec: Mapping[str, Any]) -> CompileResult | None:
+    """Compile a catalog-backed adapter, or return ``None`` for legacy specs."""
+
+    template_id = str(spec.get("template_id") or "")
+    if not template_id:
+        return None
+    runtime = reviewed_runtime_for(template_id)
+    template = _CATALOG_BY_ID.get(template_id)
+    if runtime is None or template is None:
+        return CompileResult(DEFERRED, f"reviewed runtime is not installed: {template_id}")
+    if spec.get("generation_status") != "GENERATED":
+        return CompileResult(DEFERRED, f"adapter generation is {spec.get('generation_status')}")
+
+    source = _mapping(spec.get("source"))
+    observer_values = spec.get("observers")
+    if not isinstance(observer_values, list):
+        return CompileResult(REJECTED, "reviewed adapter observers must be a list")
+    mocks = spec.get("mocks")
+    if not isinstance(mocks, list):
+        return CompileResult(REJECTED, "reviewed adapter mocks must be a list")
+
+    expected = {
+        "method": template.method,
+        "path": template.path,
+        "family": template.family,
+        "route_function": template.route_function,
+        "fixture_capabilities": list(template.fixture_capabilities),
+        "positive_control": _json_shape(template.positive_control),
+        "attack": _json_shape(template.attack),
+        "observers": [_json_shape(template.observer)],
+        "validator": template.validator,
+        "mocks": [_canonical_mock(item) for item in template.mock_requirements],
+    }
+    actual = {
+        "method": str(spec.get("method") or "").upper(),
+        "path": str(spec.get("path") or ""),
+        "family": str(spec.get("family") or ""),
+        "route_function": str(source.get("function") or ""),
+        "fixture_capabilities": list(spec.get("fixture_capabilities") or []),
+        "positive_control": _as_plain(spec.get("positive_control")),
+        "attack": _as_plain(spec.get("attack")),
+        "observers": [_as_plain(item) for item in observer_values],
+        "validator": str(spec.get("validator") or ""),
+        "mocks": [_canonical_mock(item) for item in mocks],
+    }
+    mismatches = [name for name in expected if actual[name] != expected[name]]
+    if mismatches:
+        return CompileResult(
+            REJECTED,
+            "generated adapter differs from its reviewed template: " + ", ".join(mismatches),
+            service=runtime.service,
+        )
+
+    candidate_id = str(spec.get("candidate_id") or "")
+    if not candidate_id.startswith("RTC-"):
+        return CompileResult(REJECTED, "reviewed adapter requires a candidate ID", service=runtime.service)
+    if not spec.get("route_fingerprint") or not spec.get("source_fingerprint"):
+        return CompileResult(
+            REJECTED, "reviewed adapter requires route and source fingerprints",
+            service=runtime.service,
+        )
+
+    positive = {
+        "method": template.method,
+        "path_template": template.path,
+        "actor": template.positive_control.actor,
+    }
+    attack = {
+        "method": template.method,
+        "path_template": template.path,
+        "actor": template.attack.actor,
+    }
+    scenario = Scenario(
+        scenario_id=candidate_id,
+        hypothesis=f"{template.template_id} reviewed declarative security hypothesis",
+        security_invariant=f"{template.validator} must hold for the isolated fixture",
+        validator="generated_declarative",
+        target=attack,
+        positive_control=positive,
+        expected_secure={"reviewed_validator": template.validator},
+        vulnerable_when={"reviewed_validator_failed": True},
+        limits={"max_requests": 3},
+        fixture={
+            "generated_adapter_id": candidate_id,
+            "template_id": template.template_id,
+            "service": runtime.service,
+        },
+        source_evidence=dict(source),
+        threat_model={"generated_family": template.family},
+    )
+    return CompileResult(
+        READY,
+        "reviewed declarative adapter compiled",
+        scenario=scenario,
+        response_contract=dict(_mapping(spec.get("response_contract"))),
+        capabilities_used=runtime.capabilities,
+        service=runtime.service,
+    )
+
+
 def compile_generated_adapter(
     spec: Mapping[str, Any] | Any, *, capabilities: frozenset[str] = frozenset()
 ) -> CompileResult:
@@ -124,6 +331,9 @@ def compile_generated_adapter(
         spec = spec.to_dict()
     if not isinstance(spec, Mapping):
         return CompileResult(REJECTED, "adapter specification must be a mapping")
+    reviewed = _compile_reviewed_adapter(spec)
+    if reviewed is not None:
+        return reviewed
     family = _family(spec)
     target = _target(spec)
     method = str(target.get("method") or spec.get("method") or "").upper()
@@ -266,6 +476,17 @@ async def execute_generated_adapter(
     assert scenario is not None
     executor.reset_budget()
     path = scenario.target["path_template"]
+
+    if scenario.validator == "generated_declarative":
+        return RuntimeResult(
+            Outcome.GENERATION_FAILED,
+            "reviewed declarative adapter requires the orchestrator runtime handler",
+            {
+                "attack_executed": False,
+                "template_id": scenario.fixture.get("template_id"),
+                "service": scenario.fixture.get("service"),
+            },
+        )
 
     if scenario.validator == "generated_public_health":
         record = await executor.execute("GET", path)
