@@ -1,45 +1,57 @@
 {
-  "mode": "changed",
-  "run_at": "2026-10-12T08:26:04Z",
-  "base": "128621b",
+  "mode": "full",
+  "run_at": "2026-10-27T05:01:29Z",
+  "base": "12369c5",
   "worktree_dirty": true,
-  "worktree_note": "generated/api/dependencies.py modified (SC-002 fix in fetch_rpi_health_version); generated/shared/models.py modified (unchanged since last full run); untracked generated/tests/test_secure_coding.py, generated/secure_coding/",
-  "diff_hash": "sha256:77eb0747283980771ffc70df98bddec29974fc5da61865303c76b3ce12031739",
+  "worktree_note": "generated/api/dependencies.py modified (SC-001 fix); generated/tests/test_secure_coding.py modified (+56 SC-001 tests); generated/secure_coding/baseline.json modified (SC-003, SC-004 accepted); generated/test_results.txt modified. Outside generated/: CLAUDE.md, checkpoints/CHECKPOINTS.md (not in scope). No untracked generated/*.py.",
+  "diff_hash": "sha256:d9966580ae3159470f1a093f008f7cb0b19110ea1a6bc6341e6836eb0f9c2283",
+  "diff_hash_input": "git diff HEAD -- generated, excluding secure_coding outputs (generated/secure_coding/findings.json, generated/secure_coding/patches, generated/secure_coding_report.md); baseline.json included; no untracked generated/*.py",
   "scope": {
-    "python_files": 1,
-    "functions": 2,
-    "targets": [
-      "generated/api/dependencies.py::fetch_rpi_health_version (changed)",
-      "generated/api/dependencies.py::poll_rpi_health_once (caller; background task, called from generated/api/main.py:54)"
+    "python_files": 38,
+    "python_dirs": [
+      "generated/shared (4)",
+      "generated/api (5)",
+      "generated/api/routers (12)",
+      "generated/scanner (3)",
+      "generated/analyzer (6)",
+      "generated/guide (4)",
+      "generated/chatbot (4)"
     ],
-    "changed_but_not_reanalyzed": [
-      "generated/shared/models.py (diff identical to the state reviewed in the last full run; no new security-relevant change)"
+    "changed_since_last_full": [
+      "generated/api/dependencies.py (SC-002 fix, SC-001 fix)",
+      "generated/shared/models.py (AuthProbeOutcome; reviewed in last full run, now committed)"
     ],
     "excluded": [
-      "generated/tests/test_secure_coding.py (test code, used as evidence only)"
+      "generated/tests/ (evidence only)",
+      ".venv*",
+      "__pycache__",
+      "node_modules",
+      "generated/frontend/.next"
     ],
+    "frontend_light_check": "dangerouslySetInnerHTML / eval( / new Function( / innerHTML= in frontend source -> 0 hits",
     "not_run_budget": 0
   },
   "tools": {
     "bandit": "NOT_RUN(tool_missing)",
     "semgrep": "NOT_RUN(tool_missing)",
     "gitleaks": "NOT_RUN(tool_missing)",
-    "pytest": "py -m pytest generated/tests/test_secure_coding.py -> 18 passed (verification only)",
-    "git_apply_check": "SC-001.diff applies cleanly; SC-002.diff applies in reverse (already in working tree)"
+    "manual_substitutes": "Grep over 38 files: shell=True/os.system/os.popen/eval/exec/pickle/yaml.load/verify=False/detail=str(/follow_redirects=True -> 0; f-string SQL -> db.py:522 only (fixed column list, SC-010); hardcoded secret pattern -> 0; per-router auth dependency counts",
+    "pytest": "test_secure_coding.py 74 passed; test_scan.py + test_integration.py 24 passed (verification only)",
+    "git_apply_check": "SC-001.diff and SC-002.diff both apply in reverse (already in working tree)"
   },
-  "verdict": "BLOCK",
+  "verdict": "PASS_WITH_NOTES",
   "counts": {
     "open": {
       "Critical": 0,
-      "High": 1,
+      "High": 0,
       "Medium": 0,
-      "Low": 2
+      "Low": 1
     },
     "open_needs_fix": 0,
-    "open_needs_review": 3,
-    "resolved": 1,
-    "dismissed": 13,
-    "accepted": 0
+    "open_needs_review": 1,
+    "resolved": 2,
+    "accepted": 2,
+    "dismissed": 13
   },
   "findings": [
     {
@@ -50,13 +62,15 @@
         "CWE-522"
       ],
       "severity": "High",
-      "location": "generated/api/dependencies.py:551",
+      "location": "generated/api/dependencies.py:551-570",
       "related_locations": [
-        "generated/shared/db.py:92 (_validate_ipv4_or_none: IPv4 format only)",
-        "generated/api/routers/homes.py:54-55 (PATCH stores body.rpi_ip_address)",
-        "generated/api/dependencies.py:609-652 (poll_rpi_health_once -> fetch_rpi_health_version -> upsert_rpi_agent_status)",
-        "generated/api/routers/scan.py:146-169 (start_scan uses rpi_agent_status.ip_address as trigger target)",
-        "generated/api/dependencies.py:563-572 (trigger_rpi_scan sends X-RPi-Internal-Token)"
+        "generated/api/dependencies.py:558-565 (_ensure_rpi_destination_allowed: IPv4 + RFC1918 only, else BadRequestError)",
+        "generated/api/dependencies.py:568-570 (build_rpi_base_url calls the check before building the URL)",
+        "generated/api/dependencies.py:573-581 (trigger_rpi_scan -> build_rpi_base_url, X-RPi-Internal-Token)",
+        "generated/api/dependencies.py:627-634 (fetch_rpi_health_version -> build_rpi_base_url)",
+        "generated/api/dependencies.py:660 (poll_rpi_health_once catches BadRequestError per Home)",
+        "generated/api/routers/scan.py:106-118 (start_scan: any trigger exception -> job FAILED, re-raise -> 400)",
+        "generated/shared/db.py:92-105 (_validate_ipv4_or_none: storage still format-only, see SC-018)"
       ],
       "owner_agent": "backend_api",
       "secondary_owner_agent": "data (alternative fix point: generated/shared/db.py::_validate_ipv4_or_none)",
@@ -74,11 +88,21 @@
         {
           "origin": "LLM",
           "description": "The poller also issues server-side GET requests to internal/loopback/link-local addresses on RPI_AGENT_PORT and reflects body.version into GET /api/homes/{id}/agent-status (limited semi-blind SSRF, CWE-918). Fixed port/path and httpx default follow_redirects=False limit the reach."
+        },
+        {
+          "origin": "LLM",
+          "run_at": "2026-10-27T05:01:29Z",
+          "description": "Re-check (full): working tree dependencies.py equals patches/SC-001.diff (git apply --check --reverse OK). build_rpi_base_url is the only RPi URL builder; its only callers are trigger_rpi_scan and fetch_rpi_health_version, which are the only httpx sinks in generated/api (grep). ipaddress.ip_address() is strict literal parsing (no whitespace, port, hostname, zone id, leading zeros); version==4 + RFC1918 membership; IPv4-mapped IPv6 rejected as version 6. Error messages are constants (IP not echoed). start_scan marks the job FAILED and the global ApiError handler returns 400. Poller rejects before any request, so rpi_agent_status only receives allowed IPs from now on."
+        },
+        {
+          "origin": "pytest",
+          "run_at": "2026-10-27T05:01:29Z",
+          "description": "py -m pytest generated/tests/test_secure_coding.py -> 74 passed (18 SC-002 + 56 SC-001: RFC1918 edge IPs allowed; public/loopback/link-local/0.0.0.0/255.255.255.255/172.15.x/172.32.x/IPv6/malformed rejected; zero HTTP requests for denied IPs in trigger and health; API scan start 400 + job FAILED + safe body; poller skips denied Home and updates neighbours). test_scan.py + test_integration.py -> 24 passed (keep path). Full suite 220 passed / 0 failed per generated/test_results.txt (tester, 2026-10-27 13:57 KST); tester also recorded 47 failed without the fix."
         }
       ],
       "status": "POTENTIAL",
-      "resolution": "OPEN_NEEDS_REVIEW",
-      "resolution_reason": "Allowed destination range (RFC1918 only? CGNAT 100.64/10? IPv6?) is a product decision per secure_coding.md 10-2. Reference diff provided; product decision needed before debugger applies it.",
+      "resolution": "RESOLVED",
+      "resolution_reason": "User policy decision: RFC1918 IPv4 only. debugger applied SC-001.diff verbatim; tester added 56 regression tests; secure_coding re-check confirmed (all three RESOLVED conditions met).",
       "patch": "generated/secure_coding/patches/SC-001.diff",
       "required_tests": [
         "Reject: PATCH rpi_ip_address 127.0.0.1 / 169.254.169.254 / 8.8.8.8 / 0.0.0.0 / 255.255.255.255 then POST /api/homes/{id}/scans -> 4xx and no outbound request (trigger_rpi_scan network layer mocked to assert it was never called with the token)",
@@ -91,8 +115,20 @@
           "mode": "changed",
           "resolution": "OPEN_NEEDS_REVIEW",
           "note": "unchanged; user decision pending (no baseline exception added)"
+        },
+        {
+          "run_at": "2026-10-27T05:01:29Z",
+          "mode": "full",
+          "resolution": "RESOLVED",
+          "basis": "debugger fix == SC-001.diff (reverse apply check OK); tester regression tests 74 passed in test_secure_coding.py, full suite 220/0; secure_coding re-check confirmed"
         }
-      ]
+      ],
+      "residual_notes": [
+        "Block-edge network/broadcast addresses inside the allowlist (e.g. 10.0.0.0, 192.168.255.255) pass. Not raised: the real LAN broadcast depends on a subnet mask the backend does not know, .0/.255 are valid unicast hosts in many RFC1918 subnets, a TCP connect to a broadcast address does not establish a session, and the destination stays inside the private range.",
+        "Requests to other RFC1918 hosts reachable from the backend on fixed RPI_AGENT_PORT and fixed paths (/health, /scan) remain possible by policy. In a multi-tenant/cloud deployment a user who controls another private host could still receive the global token; per-home RPi token binding (SC-004 future work) removes this.",
+        "Storage-time validation is still format-only (tracked as SC-018)."
+      ],
+      "resolved_at": "2026-10-27T05:01:29Z"
     },
     {
       "id": "SC-002",
@@ -160,7 +196,7 @@
         }
       ],
       "status": "POTENTIAL",
-      "resolution": "OPEN_NEEDS_REVIEW",
+      "resolution": "ACCEPTED",
       "resolution_reason": "Adding a validator to RpiDeviceResult changes schemas.py (contract gate, CLAUDE.md 5). A router-side scope filter changes behavior (drop vs reject the whole payload) and needs a decision.",
       "patch": null,
       "required_tests": [
@@ -173,8 +209,22 @@
           "mode": "changed",
           "resolution": "OPEN_NEEDS_REVIEW",
           "note": "unchanged; user decision pending (no baseline exception added)"
+        },
+        {
+          "run_at": "2026-10-27T05:01:29Z",
+          "mode": "full",
+          "resolution": "ACCEPTED",
+          "basis": "baseline.json entry (not expired); code unchanged since last full run"
         }
-      ]
+      ],
+      "accepted_basis": {
+        "baseline": "generated/secure_coding/baseline.json",
+        "key": "CWE-20:generated/api/routers/rpi_agent.py:submit_scan_result",
+        "approved_by": "user (project owner), recorded by orchestrator",
+        "approved_at": "2026-10-27",
+        "expires_at": "2027-04-27",
+        "reason": "Single trusted RPi deployment; RPi is a controlled component; scan scope is derived server-side (derive_target_scope_from_rpi_ip), not chosen by the RPi; per-home RPi token binding is future work."
+      }
     },
     {
       "id": "SC-004",
@@ -196,7 +246,7 @@
         }
       ],
       "status": "POTENTIAL",
-      "resolution": "OPEN_NEEDS_REVIEW",
+      "resolution": "ACCEPTED",
       "resolution_reason": "Per-home/per-RPi tokens or source-IP binding is an architecture/contract decision (rpi_scanner + backend_api + data).",
       "patch": null,
       "required_tests": [
@@ -209,8 +259,22 @@
           "mode": "changed",
           "resolution": "OPEN_NEEDS_REVIEW",
           "note": "unchanged; user decision pending (no baseline exception added)"
+        },
+        {
+          "run_at": "2026-10-27T05:01:29Z",
+          "mode": "full",
+          "resolution": "ACCEPTED",
+          "basis": "baseline.json entry (not expired); code unchanged since last full run"
         }
-      ]
+      ],
+      "accepted_basis": {
+        "baseline": "generated/secure_coding/baseline.json",
+        "key": "CWE-639:generated/api/routers/rpi_agent.py:submit_scan_result",
+        "approved_by": "user (project owner), recorded by orchestrator",
+        "approved_at": "2026-10-27",
+        "expires_at": "2027-04-27",
+        "reason": "Single trusted RPi deployment; RPi is a controlled component; scan scope is derived server-side (derive_target_scope_from_rpi_ip), not chosen by the RPi; per-home RPi token binding is future work. Global token exfiltration path (SC-001) is closed by the RFC1918 destination restriction."
+      }
     },
     {
       "id": "SC-005",
@@ -448,7 +512,7 @@
       "key": "CWE-532:generated:*logging",
       "cwe": "CWE-532",
       "severity": "Medium",
-      "location": "generated/api/routers/auth.py:92; generated/api/dependencies.py:574,642",
+      "location": "generated/api/routers/auth.py:92; generated/api/dependencies.py:592,661",
       "owner_agent": "backend_api",
       "source": "-",
       "sink": "logger calls",
@@ -484,6 +548,43 @@
       "verified_at": "grep (full mode light check)",
       "patch": null,
       "required_tests": []
+    },
+    {
+      "id": "SC-018",
+      "key": "CWE-20:generated/shared/db.py:_validate_ipv4_or_none",
+      "cwe": "CWE-20",
+      "severity": "Low",
+      "location": "generated/shared/db.py:92-105",
+      "related_locations": [
+        "generated/api/routers/homes.py:54-55 (PATCH stores body.rpi_ip_address)",
+        "generated/shared/db.py:288, 326 (create_home / update_home_rpi_ip_address)",
+        "generated/api/dependencies.py:558-570 (use-time check, SC-001)"
+      ],
+      "owner_agent": "data",
+      "secondary_owner_agent": "backend_api (alternative: reject in routers/homes.py before update_home_rpi_ip_address)",
+      "source": "POST /api/homes, PATCH /api/homes/{home_id} body.rpi_ip_address",
+      "sink": "homes.rpi_ip_address (persisted), later consumed by poller / start_scan",
+      "evidence": [
+        {
+          "origin": "LLM",
+          "description": "Storage accepts any syntactically valid IPv4 (public, loopback, link-local). Outbound use is blocked at build_rpi_base_url (SC-001), so there is no current exploit path; rpi_agent_status.ip_address is only written by the poller after the check. Defense-in-depth gap: a future outbound path that bypasses build_rpi_base_url would be unprotected, and users get no feedback at save time (poller silently skips, scan start returns 400)."
+        }
+      ],
+      "status": "POTENTIAL",
+      "resolution": "OPEN_NEEDS_REVIEW",
+      "resolution_reason": "plan.md 8-2 and the db.py docstring define storage validation as format-only by design; changing it (and choosing 422 at the data layer vs 400 at the router) is a policy/ownership decision for the Orchestrator.",
+      "patch": null,
+      "required_tests": [
+        "Reject: POST/PATCH /api/homes with rpi_ip_address 8.8.8.8 / 127.0.0.1 / 169.254.169.254 -> 4xx and homes.rpi_ip_address unchanged",
+        "Keep: 192.168.x.x / 10.x.x.x / 172.16-31.x.x are stored; empty string / null still clears the value"
+      ],
+      "resolution_history": [
+        {
+          "run_at": "2026-10-27T05:01:29Z",
+          "mode": "full",
+          "resolution": "OPEN_NEEDS_REVIEW"
+        }
+      ]
     }
   ],
   "history": [
@@ -534,13 +635,59 @@
         "accepted": 0
       },
       "summary": "full run: BLOCK, open High 1 (SC-001) / Low 3 (SC-002 NEEDS_FIX, SC-003, SC-004 NEEDS_REVIEW), dismissed 13"
+    },
+    {
+      "mode": "changed",
+      "run_at": "2026-10-12T08:26:04Z",
+      "base": "128621b",
+      "worktree_dirty": true,
+      "worktree_note": "generated/api/dependencies.py modified (SC-002 fix in fetch_rpi_health_version); generated/shared/models.py modified (unchanged since last full run); untracked generated/tests/test_secure_coding.py, generated/secure_coding/",
+      "diff_hash": "sha256:77eb0747283980771ffc70df98bddec29974fc5da61865303c76b3ce12031739",
+      "scope": {
+        "python_files": 1,
+        "functions": 2,
+        "targets": [
+          "generated/api/dependencies.py::fetch_rpi_health_version (changed)",
+          "generated/api/dependencies.py::poll_rpi_health_once (caller; background task, called from generated/api/main.py:54)"
+        ],
+        "changed_but_not_reanalyzed": [
+          "generated/shared/models.py (diff identical to the state reviewed in the last full run; no new security-relevant change)"
+        ],
+        "excluded": [
+          "generated/tests/test_secure_coding.py (test code, used as evidence only)"
+        ],
+        "not_run_budget": 0
+      },
+      "tools": {
+        "bandit": "NOT_RUN(tool_missing)",
+        "semgrep": "NOT_RUN(tool_missing)",
+        "gitleaks": "NOT_RUN(tool_missing)",
+        "pytest": "py -m pytest generated/tests/test_secure_coding.py -> 18 passed (verification only)",
+        "git_apply_check": "SC-001.diff applies cleanly; SC-002.diff applies in reverse (already in working tree)"
+      },
+      "verdict": "BLOCK",
+      "counts": {
+        "open": {
+          "Critical": 0,
+          "High": 1,
+          "Medium": 0,
+          "Low": 2
+        },
+        "open_needs_fix": 0,
+        "open_needs_review": 3,
+        "resolved": 1,
+        "dismissed": 13,
+        "accepted": 0
+      },
+      "summary": "changed run: BLOCK, open High 1 (SC-001 NEEDS_REVIEW) / Low 2 (SC-003, SC-004 NEEDS_REVIEW); SC-002 RESOLVED"
     }
   ],
-  "diff_hash_input": "git diff HEAD -- generated + content of untracked generated/tests/test_secure_coding.py",
   "last_full_run": {
-    "run_at": "2026-10-12T08:05:44Z",
-    "diff_hash": "sha256:f1b5866f38f7f9c5cd8276eef019a553795dc0156e125266b8bbd6b479ee1802",
-    "verdict": "BLOCK"
+    "run_at": "2026-10-27T05:01:29Z",
+    "diff_hash": "sha256:d9966580ae3159470f1a093f008f7cb0b19110ea1a6bc6341e6836eb0f9c2283",
+    "verdict": "PASS_WITH_NOTES"
   },
-  "new_findings_this_run": []
+  "new_findings_this_run": [
+    "SC-018"
+  ]
 }

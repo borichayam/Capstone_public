@@ -1,4 +1,23 @@
 {
   "version": 1,
-  "entries": []
+  "entries": [
+    {
+      "key": "CWE-20:generated/api/routers/rpi_agent.py:submit_scan_result",
+      "id": "SC-003",
+      "severity": "Low",
+      "reason": "사용자 승인 수용(ACCEPTED). 단일 신뢰 RPi 배포 환경이며 RPi는 통제된 컴포넌트다. scan scope는 서버(Home 설정)에서 유도되고 RPi가 정하지 않는다. RPi 보고 기기 IP의 형식/scope 재검증은 per-home RPi 토큰 바인딩과 함께 향후 과제로 둔다.",
+      "approved_by": "user (project owner), recorded by orchestrator",
+      "approved_at": "2026-10-27",
+      "expires_at": "2027-04-27"
+    },
+    {
+      "key": "CWE-639:generated/api/routers/rpi_agent.py:submit_scan_result",
+      "id": "SC-004",
+      "severity": "Low",
+      "reason": "사용자 승인 수용(ACCEPTED). 단일 신뢰 RPi 배포 환경이며 RPi는 통제된 컴포넌트다. 전역 내부 토큰의 외부 유출 경로(SC-001)는 RFC1918 목적지 제한으로 차단한다. per-home RPi 토큰 바인딩은 향후 과제로 둔다.",
+      "approved_by": "user (project owner), recorded by orchestrator",
+      "approved_at": "2026-10-27",
+      "expires_at": "2027-04-27"
+    }
+  ]
 }

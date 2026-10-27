@@ -227,3 +227,307 @@ async def test_sc002_poll_failure_log_does_not_contain_response_body(monkeypatch
     # Not logged via logger.exception (which would attach a traceback).
     assert failure_records[0].exc_info is None
     assert await _agent_status(bad_home) is None
+
+
+# ===========================================================================
+# SC-001 (CWE-918 SSRF / CWE-522 credential exposure, backend_api)
+#
+# `build_rpi_base_url` (used by both `trigger_rpi_scan` -- which attaches the
+# `X-RPi-Internal-Token` header -- and `fetch_rpi_health_version`) must only
+# accept a private RFC1918 IPv4 destination (10/8, 172.16/12, 192.168/16).
+# Anything else (public, loopback, link-local/cloud-metadata, unspecified,
+# broadcast, IPv6, hostnames, host:port, empty) -> BadRequestError, *before*
+# any outbound HTTP request is built, so the internal token never leaves the
+# backend toward an unapproved host.
+# ===========================================================================
+
+from generated.api.errors import BadRequestError  # noqa: E402
+
+from .conftest import TEST_RPI_TOKEN, auth_headers  # noqa: E402
+
+SC001_ALLOWED_IPS = [
+    pytest.param("10.0.0.1", id="10-low"),
+    pytest.param("10.255.255.254", id="10-high"),
+    pytest.param("172.16.0.1", id="172.16-lower-edge"),
+    pytest.param("172.31.255.254", id="172.31-upper-edge"),
+    pytest.param("192.168.0.1", id="192.168-low"),
+    pytest.param("192.168.255.254", id="192.168-high"),
+]
+
+SC001_DENIED_PUBLIC_OR_SPECIAL_IPV4 = [
+    pytest.param("8.8.8.8", id="public-8.8.8.8"),
+    pytest.param("172.32.0.1", id="public-172.32-just-above-12"),
+    pytest.param("172.15.255.255", id="public-172.15-just-below-12"),
+    pytest.param("127.0.0.1", id="loopback"),
+    pytest.param("169.254.169.254", id="link-local-metadata"),
+    pytest.param("0.0.0.0", id="unspecified"),
+    pytest.param("255.255.255.255", id="broadcast"),
+]
+
+SC001_DENIED_IPV6 = [
+    pytest.param("::1", id="ipv6-loopback"),
+    pytest.param("fe80::1", id="ipv6-link-local"),
+    pytest.param("2001:db8::1", id="ipv6-doc"),
+]
+
+SC001_DENIED_MALFORMED = [
+    pytest.param("evil.com", id="hostname"),
+    pytest.param("10.0.0.1:80", id="host-port"),
+    pytest.param("", id="empty"),
+]
+
+SC001_ALL_DENIED = SC001_DENIED_PUBLIC_OR_SPECIAL_IPV4 + SC001_DENIED_IPV6 + SC001_DENIED_MALFORMED
+
+
+def _install_counting_transport(monkeypatch) -> list[httpx.Request]:
+    """Route every httpx.AsyncClient in deps to a MockTransport that records
+    every request and answers 202 (so an *allowed* trigger succeeds)."""
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(202, json={"scan_id": "x", "status": "accepted"})
+
+    transport = httpx.MockTransport(handler)
+    real_async_client = httpx.AsyncClient
+
+    class _MockedAsyncClient(real_async_client):  # type: ignore[misc, valid-type]
+        def __init__(self, *args, **kwargs):
+            kwargs["transport"] = transport
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(deps.httpx, "AsyncClient", _MockedAsyncClient)
+    return seen
+
+
+# ---------------------------------------------------------------------------
+# SC-001 / 1. allowed private IPv4 -> expected base URL
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("ip", SC001_ALLOWED_IPS)
+async def test_sc001_build_rpi_base_url_accepts_rfc1918_ipv4(ip):
+    assert deps.build_rpi_base_url(ip) == f"{deps.RPI_AGENT_SCHEME}://{ip}:{deps.RPI_AGENT_PORT}"
+
+
+# ---------------------------------------------------------------------------
+# SC-001 / 2. denied destinations -> BadRequestError
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("ip", SC001_DENIED_PUBLIC_OR_SPECIAL_IPV4 + SC001_DENIED_IPV6)
+async def test_sc001_build_rpi_base_url_rejects_non_private_address(ip):
+    with pytest.raises(BadRequestError) as excinfo:
+        deps.build_rpi_base_url(ip)
+    assert excinfo.value.status_code == 400
+    assert excinfo.value.detail == "registered RPi IP address is not an allowed private address"
+
+
+@pytest.mark.parametrize("ip", SC001_DENIED_MALFORMED)
+async def test_sc001_build_rpi_base_url_rejects_malformed_address(ip):
+    with pytest.raises(BadRequestError) as excinfo:
+        deps.build_rpi_base_url(ip)
+    assert excinfo.value.status_code == 400
+    assert excinfo.value.detail == "registered RPi IP address is invalid"
+
+
+# ---------------------------------------------------------------------------
+# SC-001 / 3. the internal token is never sent toward a denied destination
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("ip", SC001_ALL_DENIED)
+async def test_sc001_trigger_rpi_scan_sends_no_request_to_denied_ip(monkeypatch, ip):
+    seen = _install_counting_transport(monkeypatch)
+    with pytest.raises(BadRequestError):
+        await deps.trigger_rpi_scan(
+            ip, scan_id="sc001-scan", target_scope="10.0.0.0/24", active_probing_consent=False
+        )
+    assert seen == []  # zero outbound requests -> token never left the backend
+
+
+@pytest.mark.parametrize("ip", SC001_ALL_DENIED)
+async def test_sc001_fetch_health_sends_no_request_to_denied_ip(monkeypatch, ip):
+    seen = _install_counting_transport(monkeypatch)
+    with pytest.raises(BadRequestError):
+        await deps.fetch_rpi_health_version(ip)
+    assert seen == []
+
+
+async def test_sc001_trigger_rpi_scan_still_works_for_private_ip(monkeypatch):
+    """Positive control: the allowlist must not break the legitimate path."""
+    seen = _install_counting_transport(monkeypatch)
+    await deps.trigger_rpi_scan(
+        "192.168.77.10",
+        scan_id="sc001-ok",
+        target_scope="192.168.77.0/24",
+        active_probing_consent=False,
+    )
+    assert len(seen) == 1
+    req = seen[0]
+    assert req.method == "POST"
+    assert req.url.host == "192.168.77.10"
+    assert req.url.path == "/scan"
+    assert req.headers["X-RPi-Internal-Token"] == TEST_RPI_TOKEN
+
+
+# ---------------------------------------------------------------------------
+# SC-001 / 4. API path: POST /api/homes/{id}/scans with a denied agent IP
+# ---------------------------------------------------------------------------
+
+SC001_API_DENIED_VALID_IP = [
+    pytest.param("8.8.8.8", id="public"),
+    pytest.param("169.254.169.254", id="link-local-metadata"),
+    pytest.param("127.0.0.1", id="loopback"),
+    pytest.param("::1", id="ipv6-loopback"),
+]
+
+
+def _assert_safe_error_body(resp: httpx.Response) -> None:
+    body = resp.json()
+    assert set(body.keys()) == {"detail"}
+    text = resp.text
+    for marker in ("Traceback", 'File "', ".py", "generated", "dependencies", "BadRequestError"):
+        assert marker not in text
+    assert TEST_RPI_TOKEN not in text
+
+
+async def _set_agent_ip(home_id: int, ip: str) -> None:
+    async with data_db.get_connection() as c:
+        async with data_db.transaction(c):
+            await data_db.upsert_rpi_agent_status(c, home_id, ip, "0.1.0-test")
+
+
+@pytest.mark.parametrize("ip", SC001_API_DENIED_VALID_IP)
+async def test_sc001_api_scan_start_with_denied_agent_ip_returns_400_and_fails_job(
+    client, signed_up_user, home, monkeypatch, ip
+):
+    seen = _install_counting_transport(monkeypatch)
+    await _set_agent_ip(home["id"], ip)
+    headers = auth_headers(signed_up_user["token"])
+
+    resp = await client.post(f"/api/homes/{home['id']}/scans", json={}, headers=headers)
+
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["detail"] == "registered RPi IP address is not an allowed private address"
+    _assert_safe_error_body(resp)
+    assert seen == []  # no outbound request, so no token leak
+
+    async with data_db.get_connection() as c:
+        jobs = await data_db.list_scan_jobs_by_home(c, home["id"])
+    assert len(jobs) == 1
+    assert jobs[0]["status"] == "failed"
+
+    # The failed job must not block a later scan (no lingering RUNNING job):
+    # once the agent re-registers with a private IP the scan can start.
+    await _set_agent_ip(home["id"], "192.168.88.10")
+    ok = await client.post(f"/api/homes/{home['id']}/scans", json={}, headers=headers)
+    assert ok.status_code == 202, ok.text
+    assert len(seen) == 1 and seen[0].url.host == "192.168.88.10"
+
+
+@pytest.mark.parametrize("ip", ["evil.com", "10.0.0.1:80"])
+async def test_sc001_api_scan_start_with_malformed_agent_ip_returns_400_without_request(
+    client, signed_up_user, home, monkeypatch, ip
+):
+    """Malformed IPs are already rejected by `derive_target_scope_from_rpi_ip`
+    before a job is created; must still be a safe 400 with zero outbound
+    requests and no QUEUED/RUNNING job left behind."""
+    seen = _install_counting_transport(monkeypatch)
+    await _set_agent_ip(home["id"], ip)
+    headers = auth_headers(signed_up_user["token"])
+
+    resp = await client.post(f"/api/homes/{home['id']}/scans", json={}, headers=headers)
+
+    assert resp.status_code == 400, resp.text
+    _assert_safe_error_body(resp)
+    assert seen == []
+    async with data_db.get_connection() as c:
+        jobs = await data_db.list_scan_jobs_by_home(c, home["id"])
+    assert all(j["status"] not in ("queued", "running") for j in jobs)
+
+
+# ---------------------------------------------------------------------------
+# SC-001 / 5. health poller: denied Homes are skipped, others still upserted
+# ---------------------------------------------------------------------------
+
+
+async def _force_home_rpi_ip(home_id: int, ip: str) -> None:
+    """Simulate a legacy/tampered row: the data layer only validates IPv4
+    syntax on write (and rejects IPv6), so write the column directly to
+    exercise the backend's own destination check."""
+    async with data_db.get_connection() as c:
+        async with data_db.transaction(c):
+            await c.execute("UPDATE homes SET rpi_ip_address = ? WHERE id = ?", (ip, home_id))
+
+
+@pytest.mark.parametrize(
+    "denied_ip",
+    [
+        pytest.param("8.8.8.8", id="public"),
+        pytest.param("169.254.169.254", id="link-local-metadata"),
+        pytest.param("::1", id="ipv6-loopback"),
+        pytest.param("2001:db8::1", id="ipv6-doc"),
+    ],
+)
+async def test_sc001_poll_skips_denied_home_and_updates_neighbours(monkeypatch, caplog, denied_ip):
+    good_before_ip = _unique_private_ip()
+    good_after_ip = _unique_private_ip()
+    while good_after_ip == good_before_ip:
+        good_after_ip = _unique_private_ip()
+
+    # Creation order == SELECT order (ascending id): good, denied, good.
+    good_before_home = await _create_home_with_rpi_ip(good_before_ip)
+    denied_home = await _create_home_with_rpi_ip(_unique_private_ip())
+    await _force_home_rpi_ip(denied_home, denied_ip)
+    good_after_home = await _create_home_with_rpi_ip(good_after_ip)
+
+    # The denied Home already had a status row; it must stay untouched.
+    async with data_db.get_connection() as c:
+        async with data_db.transaction(c):
+            await data_db.upsert_rpi_agent_status(c, denied_home, "192.168.200.200", "0.0.9-old")
+    previous = dict(await _agent_status(denied_home))
+
+    requested = _install_fake_rpi(
+        monkeypatch,
+        {
+            good_before_ip: {"status": "ok", "version": "1.0.0"},
+            good_after_ip: {"status": "ok", "version": "2.0.0"},
+            # Even if something answered at the denied address it must never be asked.
+            denied_ip: {"status": "ok", "version": "evil"},
+        },
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        await deps.poll_rpi_health_once()  # must not raise
+
+    # Zero requests toward the denied destination.
+    assert not {denied_ip, f"[{denied_ip}]"}.intersection(requested)
+    assert {good_before_ip, good_after_ip}.issubset(set(requested))
+
+    before = await _agent_status(good_before_home)
+    assert before is not None
+    assert before["agent_version"] == "1.0.0"
+    assert before["ip_address"] == good_before_ip
+    after = await _agent_status(good_after_home)
+    assert after is not None
+    assert after["agent_version"] == "2.0.0"
+    assert after["ip_address"] == good_after_ip
+
+    assert dict(await _agent_status(denied_home)) == previous
+
+    failure_records = [
+        r
+        for r in caplog.records
+        if "rpi_health_poll_unreachable" in r.getMessage()
+        and f"home_id={denied_home} " in r.getMessage() + " "
+    ]
+    assert len(failure_records) == 1
+    msg = failure_records[0].getMessage()
+    assert "BadRequestError" in msg
+    assert failure_records[0].exc_info is None
+    # Neither the denied IP nor any secret shows up in the logs.
+    assert TEST_RPI_TOKEN not in caplog.text
+    for record in caplog.records:
+        if f"home_id={denied_home}" in record.getMessage():
+            assert denied_ip not in record.getMessage()

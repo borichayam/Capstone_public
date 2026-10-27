@@ -4,7 +4,7 @@
   "method": "POST",
   "path": "/api/action-steps/{step_id}/progress",
   "route_fingerprint": "8861ea52684b3bb7",
-  "source_fingerprint": "d820282bff615e1c901a08f46d3f7905a01f959d0a838507e0ee2fc243c9713b",
+  "source_fingerprint": "70fd7a256e928d9efff56cf536fa3dfff1e0fe4b3b468606028f9791b35630ae",
   "source": {
     "file": "api/routers/action_steps.py",
     "line": 22,

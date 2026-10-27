@@ -4,7 +4,7 @@
   "method": "GET",
   "path": "/health",
   "route_fingerprint": "e8d4544f708d1197",
-  "source_fingerprint": "d820282bff615e1c901a08f46d3f7905a01f959d0a838507e0ee2fc243c9713b",
+  "source_fingerprint": "70fd7a256e928d9efff56cf536fa3dfff1e0fe4b3b468606028f9791b35630ae",
   "source": {
     "file": "api/main.py",
     "line": 107,

@@ -146,16 +146,11 @@ planner → data → backend_api ──────────────→ f
               rpi_scanner → analysis ──┬→ guide ──┤
                                         └→ chatbot ┘
                        ↓
-<<<<<<< HEAD
-        tester ──→ reviewer → debugger (최대 3회 반복)
+        tester → secure_coding → reviewer → debugger (최대 3회 반복)
+                       ↓
  security_orchestrator ──→ red_team ──↗
                                   ↓
                      github_backup
-=======
-        tester → secure_coding → reviewer → debugger (최대 3회 반복)
-                       ↓
-                  github_backup
->>>>>>> secure-coding
 ```
 
 security_orchestrator는 tester와 같은 검증 단계에서 시작해 red_team 실행과 산출물을 조율한다. 앱이 import·기동 가능하면(data·backend_api·analysis 완료) 되고 frontend는 필요 없다. red_team의 JSON/MD 보고서와 Attack Memory는 `red_team/reports/`(gitignore)에 남는다. 발견한 모든 루트를 Memory에 남겨도 승인 registry와 격리 어댑터가 모두 있는 `READY`만 실행한다. 종료 시 보류 루트의 승인 제안서를 사용자에게 제시하고, 선택한 승인은 다음 run에서부터만 적용한다. 공격 범위 승인은 앱 코드 패치 승인이 아니다. `VULNERABLE` 발견은 security_orchestrator가 reviewer/사용자에게 전달하고 해당 소유 에이전트를 통한 수정을 조율한다. red_team과 security_orchestrator는 코드를 자동 패치하지 않으며 12개 에이전트 Final Gate 산출물이나 github_backup 대상이 아니다.

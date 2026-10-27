@@ -1,10 +1,13 @@
 SafeHome — test_results.txt (Tester 산출물)
 =============================================
 
-실행 시각: 2026-10-12 17:23:39 +0900 (KST) — SC-002(CWE-754) 보안 회귀 테스트
-  추가 후 전체 재실행. debugger가 generated/api/dependencies.py
-  `fetch_rpi_health_version`에 non-dict `/health` JSON → ValueError 처리를
-  추가한 상태를 검증. (직전 기록: 2026-09-11T07:15:00Z, 146 PASSED)
+실행 시각: 2026-10-27 13:57:36 +0900 (KST) — SC-001(CWE-918/CWE-522) 보안 회귀
+  테스트 추가 후 전체 재실행. debugger가 generated/api/dependencies.py에
+  `_RPI_ALLOWED_NETWORKS`(10/8, 172.16/12, 192.168/16) +
+  `_ensure_rpi_destination_allowed()`를 `build_rpi_base_url`에 적용하고
+  `poll_rpi_health_once`의 Home 단위 except에 BadRequestError를 추가한
+  미커밋 상태(working tree)를 검증.
+  (직전 기록: 2026-10-12 17:23:39 +0900, 164 PASSED — SC-002 회귀 테스트 추가 회차)
 실행 환경: Windows 11 / Python 3.14.4 / pytest 9.0.3 / pytest-asyncio 1.3.0
 실행 명령:
 
@@ -14,20 +17,70 @@ SafeHome — test_results.txt (Tester 산출물)
 작성 근거: CLAUDE.md, AGENTS.md, generated/plan.md, generated/acceptance_criteria.md,
 generated/spec_mapping.md, generated/shared/models.py, generated/api/schemas.py,
 generated/api/openapi.json, .claude/agents/tester.md, generated/secure_coding_report.md
-(SC-002 "필요 회귀 테스트"), 및 각 구현 Agent 산출물 실제 코드 검토.
+(SC-001/SC-002 "필요 회귀 테스트"), 및 각 구현 Agent 산출물 실제 코드 검토.
 
 ---------------------------------------------------------------------------
 1. pytest 결과 요약
 ---------------------------------------------------------------------------
 
-전체: 164 tests
-PASSED : 164
+전체: 220 tests
+PASSED : 220
 FAILED : 0
 ERROR  : 0
 SKIPPED: 0
+(대상 파일 단독 실행: py -m pytest generated/tests/test_secure_coding.py -v
+ → 74 passed, 0 failed)
 
-이번 회차 변경: generated/tests/test_secure_coding.py 신규(18 tests, 전부 PASSED).
-기존 테스트 파일/assertion은 수정하지 않았다. 구현 코드도 수정하지 않았다.
+이번 회차 변경(2026-10-27): generated/tests/test_secure_coding.py에 SC-001 회귀
+테스트 56건 추가(기존 SC-002 18건 + 56 = 74, 전부 PASSED). 기존 테스트/assertion은
+수정하지 않았다. 구현 코드도 수정하지 않았다.
+
+  SC-001 회귀 테스트 (CWE-918 SSRF / CWE-522 내부 토큰 노출)
+  - test_sc001_build_rpi_base_url_accepts_rfc1918_ipv4[6 params: 10.0.0.1,
+    10.255.255.254, 172.16.0.1, 172.31.255.254, 192.168.0.1, 192.168.255.254]
+      → (유지) 허용 대역·172.16/12 경계값에서 "{scheme}://{ip}:{port}" 반환
+  - test_sc001_build_rpi_base_url_rejects_non_private_address[10 params:
+    8.8.8.8, 172.32.0.1, 172.15.255.255, 127.0.0.1, 169.254.169.254, 0.0.0.0,
+    255.255.255.255, ::1, fe80::1, 2001:db8::1]
+      → (거부) BadRequestError(400, "...not an allowed private address")
+  - test_sc001_build_rpi_base_url_rejects_malformed_address[3 params:
+    "evil.com", "10.0.0.1:80", ""]
+      → (거부) BadRequestError(400, "...is invalid")
+  - test_sc001_trigger_rpi_scan_sends_no_request_to_denied_ip[16 params]
+  - test_sc001_fetch_health_sends_no_request_to_denied_ip[16 params]
+      → 거부 IP 전체(공인/특수 IPv4, IPv6, 잘못된 문자열)에서 BadRequestError,
+        MockTransport 기록 요청 0건 — X-RPi-Internal-Token이 나가지 않음
+  - test_sc001_trigger_rpi_scan_still_works_for_private_ip
+      → (유지) 사설 IP로는 POST /scan 1건 전송, 토큰 헤더 정상 첨부
+  - test_sc001_api_scan_start_with_denied_agent_ip_returns_400_and_fails_job
+    [4 params: 8.8.8.8, 169.254.169.254, 127.0.0.1, ::1]
+      → rpi_agent_status.ip_address가 거부 IP일 때 POST /api/homes/{id}/scans
+        → 400 {"detail": ...}만, 본문에 Traceback/파일경로/.py/예외 클래스명/
+        토큰 없음, 외부 요청 0건, scan_job 1건이 FAILED. 이후 사설 IP로 바뀌면
+        같은 Home에서 202로 재시작 가능(잔류 RUNNING 없음)
+  - test_sc001_api_scan_start_with_malformed_agent_ip_returns_400_without_request
+    [2 params: "evil.com", "10.0.0.1:80"]
+      → 400 안전 본문, 요청 0건, QUEUED/RUNNING job 없음. (참고: 이 두 값은
+        SC-001 수정 이전부터 derive_target_scope_from_rpi_ip가 job 생성 전에
+        거부한다 — 그래서 job이 아예 생성되지 않는다)
+  - test_sc001_poll_skips_denied_home_and_updates_neighbours[4 params:
+    8.8.8.8, 169.254.169.254, ::1, 2001:db8::1]
+      → good/denied/good 순서 Home 폴링: 예외 없이 종료, 앞뒤 정상 Home은 같은
+        주기에 upsert(ip/version), 거부 Home의 기존 rpi_agent_status row는 그대로,
+        거부 Home 주소로 HTTP 요청 0건, 실패 로그는
+        "rpi_health_poll_unreachable home_id=<id> error=BadRequestError" 1건
+        (traceback 없음), 로그에 거부 IP/RPi 토큰 없음.
+        IPv6/공인 IP Home은 data 계층(create_home)이 IPv4 형식만 받으므로
+        레거시·변조 행을 가정해 homes.rpi_ip_address를 직접 UPDATE해 구성.
+  모킹: httpx.AsyncClient → httpx.MockTransport(monkeypatch). 실제 네트워크 호출 없음.
+
+  유효성 확인(mutation check, 임시 플러그인 — 저장소에 남기지 않음):
+  `_ensure_rpi_destination_allowed`를 no-op으로 monkeypatch하고 SC-001
+  테스트만 돌리면 47 failed / 9 passed. 통과한 9건은 허용 경로 6건 + 사설 IP
+  양성 대조 1건 + 잘못된 문자열 API 2건(위에 적었듯 수정과 무관하게 이미 거부되는
+  경로)이다. 즉 새 테스트는 수정이 빠지면 실제로 실패한다.
+
+  --- 이하 직전 회차(2026-10-12) SC-002 기록 ---
 
   SC-002 회귀 테스트 (secure_coding_report.md SC-002 "필요 회귀 테스트" 매핑)
   - test_sc002_fetch_health_rejects_non_dict_json_with_value_error[7 params:
@@ -50,8 +103,8 @@ SKIPPED: 0
   모킹: httpx.AsyncClient를 monkeypatch로 httpx.MockTransport에 고정 — 실제
   네트워크 호출 없음. 미등록 호스트(다른 테스트가 만든 Home)는 503 응답.
 
-  참고: SC-001(SSRF, OPEN_NEEDS_REVIEW)의 회귀 테스트는 허용 대역 정책이
-  결정·적용되지 않았으므로 이번 회차 범위에 포함하지 않았다.
+  참고(2026-10-12 당시): SC-001은 허용 대역 정책 미결정으로 그 회차 범위에서
+  제외했다 — 2026-10-27 회차에서 추가됨(위 SC-001 항목).
 
 경고(warning, 실패 아님) 3건 — 전부 기존 구현/의존성 라이브러리 유래이며
 테스트가 약화되어 발생한 것이 아님:
@@ -73,15 +126,17 @@ SKIPPED: 0
     test_security.py            9
     test_integration.py         4
     test_device_matching.py     4
-    test_secure_coding.py      18 (신규 — SC-002)
+    test_secure_coding.py      74 (SC-002 18 + SC-001 56 신규)
     ------------------------------
-    합계                  164 PASSED, 0 FAILED, 0 SKIPPED
+    합계                  220 PASSED, 0 FAILED, 0 SKIPPED
 
 ---------------------------------------------------------------------------
 2. Frontend 검증
 ---------------------------------------------------------------------------
 
-(이번 회차 2026-10-12 재실행)
+(2026-10-12 회차 실행 결과. 2026-10-27 SC-001 회차는 Python 백엔드
+ dependencies.py와 테스트만 바뀌고 generated/frontend/ 변경이 없어 재실행하지
+ 않았다 — 아래 결과는 2026-10-12 기준)
 명령: cd generated/frontend && npm run typecheck
 결과: 통과 (tsc --noEmit, 에러 0건)
 
@@ -296,10 +351,10 @@ acceptance_criteria.md §12 교차 원칙          -> test_scan.py(status/stage 
 7. Final Gate 대상 항목 중 tester가 직접 확인한 것
 ---------------------------------------------------------------------------
 
-[v] pytest 결과 FAILED=0 (146 passed — upsert_device MAC 미반영 버그
-    수정 후 재검증 완료, 3번 섹션 참고)
-[v] frontend build/typecheck 통과 (본 파일 2번 섹션 — 2026-09-10 확인
-    결과 유지, 이번 회차 frontend 변경 없음)
+[v] pytest 결과 FAILED=0 (2026-10-27: 220 passed — SC-001 미커밋 수정
+    포함 working tree 기준)
+[v] frontend build/typecheck 통과 (본 파일 2번 섹션 — 2026-10-12 확인
+    결과 유지, 이번 회차 frontend 변경 없음, 재실행 안 함)
 [ ] reviewer APPROVED — reviewer 담당, tester 범위 아님
 [ ] Secret/운영데이터 미포함 최종 확인 — reviewer/github_backup 담당이나,
     test_security.py가 1차 정적 검사(하드코딩 시크릿, .env, DB 커밋)를
