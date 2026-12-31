@@ -618,6 +618,8 @@ async def fetch_rpi_health_version(rpi_ip: str) -> str | None:
         resp = await client.get(url)
     resp.raise_for_status()
     body = resp.json()
+    if not isinstance(body, dict):
+        raise ValueError("unexpected /health response shape")
     version = body.get("version")
     return str(version) if version is not None else None
 

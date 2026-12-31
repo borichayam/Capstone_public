@@ -1,63 +1,87 @@
 SafeHome — test_results.txt (Tester 산출물)
 =============================================
 
-실행 시각(UTC): 2026-09-11T07:15:00Z (재실행 — Orchestrator가 아래 3번
-섹션의 upsert_device MAC 미반영 버그를 수정(mac = COALESCE(?, mac) 추가)한
-뒤 재검증. 직전 실행은 2026-09-11T07:03:51Z, 그 이전은 2026-09-10T06:11:27Z)
+실행 시각: 2026-10-12 17:23:39 +0900 (KST) — SC-002(CWE-754) 보안 회귀 테스트
+  추가 후 전체 재실행. debugger가 generated/api/dependencies.py
+  `fetch_rpi_health_version`에 non-dict `/health` JSON → ValueError 처리를
+  추가한 상태를 검증. (직전 기록: 2026-09-11T07:15:00Z, 146 PASSED)
 실행 환경: Windows 11 / Python 3.14.4 / pytest 9.0.3 / pytest-asyncio 1.3.0
 실행 명령:
 
-    python -m pytest generated/tests/ -v --tb=short
+    py -m pytest generated/tests/ -v --tb=short
+    (bash의 python이 WindowsApps 스텁이라 py 런처 사용 — 동일 인터프리터)
 
 작성 근거: CLAUDE.md, AGENTS.md, generated/plan.md, generated/acceptance_criteria.md,
 generated/spec_mapping.md, generated/shared/models.py, generated/api/schemas.py,
-generated/api/openapi.json, .claude/agents/tester.md, 및 각 구현 Agent 산출물
-(shared/, api/, scanner/, analyzer/, guide/, chatbot/, frontend/) 실제 코드 검토.
+generated/api/openapi.json, .claude/agents/tester.md, generated/secure_coding_report.md
+(SC-002 "필요 회귀 테스트"), 및 각 구현 Agent 산출물 실제 코드 검토.
 
 ---------------------------------------------------------------------------
 1. pytest 결과 요약
 ---------------------------------------------------------------------------
 
-전체: 146 tests
-PASSED : 146
+전체: 164 tests
+PASSED : 164
 FAILED : 0
 ERROR  : 0
 SKIPPED: 0
 
-이전 실행(2026-09-11T07:03:51Z)에서 발견된 FAILED 1건(3번 섹션)은
-Orchestrator가 data 소유 파일(generated/shared/db.py)을 고친 뒤 이번
-재실행에서 PASSED로 전환됐다 — 수정 내역은 3번 섹션 끝에 추가로 기록한다.
+이번 회차 변경: generated/tests/test_secure_coding.py 신규(18 tests, 전부 PASSED).
+기존 테스트 파일/assertion은 수정하지 않았다. 구현 코드도 수정하지 않았다.
+
+  SC-002 회귀 테스트 (secure_coding_report.md SC-002 "필요 회귀 테스트" 매핑)
+  - test_sc002_fetch_health_rejects_non_dict_json_with_value_error[7 params:
+    empty-list, list, string, sentinel-string, null, number, bool]
+      → (거부) non-dict JSON이면 ValueError(AttributeError 아님), 예외 메시지에
+        응답 본문이 포함되지 않음
+  - test_sc002_fetch_health_accepts_dict_and_returns_version
+      → (유지) {"status":"ok","version":"0.1.0"} → "0.1.0"
+  - test_sc002_fetch_health_dict_without_version_returns_none
+      → (유지) version 키 없으면 None
+  - test_sc002_poll_isolates_non_dict_health_to_failing_home[7 params]
+      → (거부) good/bad/good 순서의 3개 Home 폴링 시 poll_rpi_health_once가
+        예외 없이 끝나고, bad Home 앞뒤의 정상 Home은 rpi_agent_status가
+        ip/version/heartbeat로 upsert되며 bad Home은 row가 생성되지 않음
+  - test_sc002_poll_does_not_overwrite_existing_status_of_failing_home
+      → 기존 heartbeat가 있는 Home이 non-dict 응답을 주면 기존 row 그대로 유지
+  - test_sc002_poll_failure_log_does_not_contain_response_body
+      → 로그에 응답 본문(sentinel)이 남지 않고, 실패 로그는
+        rpi_health_poll_unreachable home_id=<id> error=ValueError 1건, traceback 없음
+  모킹: httpx.AsyncClient를 monkeypatch로 httpx.MockTransport에 고정 — 실제
+  네트워크 호출 없음. 미등록 호스트(다른 테스트가 만든 Home)는 503 응답.
+
+  참고: SC-001(SSRF, OPEN_NEEDS_REVIEW)의 회귀 테스트는 허용 대역 정책이
+  결정·적용되지 않았으므로 이번 회차 범위에 포함하지 않았다.
 
 경고(warning, 실패 아님) 3건 — 전부 기존 구현/의존성 라이브러리 유래이며
 테스트가 약화되어 발생한 것이 아님:
-  - generated/api/errors.py:60 — pydantic/starlette가 HTTP_422_UNPROCESSABLE_ENTITY를
-    deprecated 표기(신버전에서 HTTP_422_UNPROCESSABLE_CONTENT로 개명). 동작에는
-    영향 없음. backend_api 소유 영역, 기능 결함 아님.
-  - PyJWT InsecureKeyLengthWarning — 테스트가 의도적으로 32바이트 미만의 위조
-    시크릿으로 서명한 토큰을 만들어 거부되는지 검증하는 과정에서 발생(테스트
-    설계상 정상, 실제 앱 JWT_SECRET 길이와 무관).
+  - generated/api/errors.py:64 (및 starlette 핸들러 경유 1건) —
+    HTTP_422_UNPROCESSABLE_ENTITY deprecated 표기. 동작 영향 없음.
+  - PyJWT InsecureKeyLengthWarning — 위조 토큰 거부 테스트에서 의도적으로 짧은
+    시크릿을 사용(테스트 설계상 정상).
 
-파일별 breakdown (PASSED 개수, FAILED는 별도 표기):
+파일별 breakdown (PASSED 개수):
 
     test_auth.py               13
-    test_ownership.py            7
-    test_scan.py                20
-    test_rpi_scanner.py         16
-    test_analysis.py            33
-    test_guide.py                15
-    test_actions.py               4
-    test_chatbot.py             21
-    test_security.py             9
-    test_integration.py           4
-    test_device_matching.py      4 PASSED (신규 — 4번 항목, Case 1은
-                                  db.py 수정 후 재실행에서 PASSED)
+    test_ownership.py           7
+    test_scan.py               20
+    test_rpi_scanner.py        16
+    test_analysis.py           33
+    test_guide.py              15
+    test_actions.py             4
+    test_chatbot.py            21
+    test_security.py            9
+    test_integration.py         4
+    test_device_matching.py     4
+    test_secure_coding.py      18 (신규 — SC-002)
     ------------------------------
-    합계                  146 PASSED, 0 FAILED
+    합계                  164 PASSED, 0 FAILED, 0 SKIPPED
 
 ---------------------------------------------------------------------------
 2. Frontend 검증
 ---------------------------------------------------------------------------
 
+(이번 회차 2026-10-12 재실행)
 명령: cd generated/frontend && npm run typecheck
 결과: 통과 (tsc --noEmit, 에러 0건)
 

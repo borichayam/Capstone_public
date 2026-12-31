@@ -1,12 +1,14 @@
 # SafeHome - Orchestrator
 
+@AGENTS.md
+
 ## 0. 리포지토리 레이아웃
 
 ```text
 project-root/
 ├── CLAUDE.md              맨 위에서 @AGENTS.md를 import해 흡수 (Claude Code의 파일 import 문법)
 ├── AGENTS.md              툴-비종속 공통 컨텍스트
-├── .claude/agents/        Claude Code 서브에이전트 12개
+├── .claude/agents/        Claude Code 서브에이전트 13개
 │   ├── planner.md
 │   ├── data.md
 │   ├── backend_api.md
@@ -16,6 +18,7 @@ project-root/
 │   ├── chatbot.md
 │   ├── frontend.md
 │   ├── tester.md
+│   ├── secure_coding.md
 │   ├── reviewer.md
 │   ├── debugger.md
 │   └── github_backup.md
@@ -58,7 +61,7 @@ rpi_scanner = 관찰   analysis = 판단   guide = 해결책 제시
 data = 상태 저장     backend_api = 권한과 연결   chatbot = 설명   frontend = 표현
 ```
 
-## 3. Agent 목록 (12개)
+## 3. Agent 목록 (13개)
 
 | Agent | 역할 |
 |---|---|
@@ -71,6 +74,7 @@ data = 상태 저장     backend_api = 권한과 연결   chatbot = 설명   fro
 | chatbot | LLM 기반 보안 도우미 (guide와 별개 기능) |
 | frontend | uiux를 기준으로 한 UI 통합 |
 | tester | 테스트 작성과 실행 |
+| secure_coding | 코드 변경분의 CWE 기반 시큐어 코딩 점검과 수정 제안 (코드는 직접 고치지 않음) |
 | reviewer | 코드, 보안, 개인정보, 아키텍처 리뷰 |
 | debugger | 테스트와 리뷰 결함 수정 |
 | github_backup | 검증된 소스코드와 문서만 GitHub push |
@@ -93,6 +97,8 @@ backend_api는 REST API와 HTTP DTO를 관리하고, 인증과 세션, Home/Devi
 
 frontend가 직접 의존하는 대상은 backend_api의 API 계약, guide의 Action Plan 응답, chatbot의 SSE 응답, 그리고 시각적 기준인 uiux(실행 대상은 아니다) 이 네 가지뿐이다. rpi_scanner나 data, analysis에는 직접 연결하지 않는다. 기존 레이아웃과 컴포넌트, 스타일을 임의로 재설계하지 않는다.
 
+secure_coding은 코드 변경분을 CWE 기준으로 점검해 위치와 근거, 심각도, 수정 제안 diff를 generated/secure_coding_report.md에 남긴다. 탐지와 제안까지만 하고 소스나 테스트, 계약 파일은 고치지 않는다 — 수정은 debugger가 해당 파일 소유 Agent의 관례 안에서 하고, 보안 회귀 테스트는 tester가 작성한다. reviewer는 이 보고서를 입력으로 받아 판정에 반영하고 CWE 분석을 처음부터 다시 하지 않는다. 세부 체크리스트는 .claude/agents/secure_coding.md에 있다.
+
 ## 5. Domain / API Contract
 
 도메인 모델의 유일한 정의처는 generated/shared/models.py다. HTTP DTO의 유일한 기준은 generated/api/schemas.py(그리고 이걸로 생성되는 openapi.json)다 — 다만 이건 외부에 노출되는 요청·응답 계약 얘기이고, frontend가 화면 렌더링용으로 쓰는 내부 ViewModel까지 금지하는 게 아니다. frontend는 생성된 클라이언트와 타입을 그대로 쓰되, 그 위에 화면 전용 ViewModel을 얹는 것은 허용한다 — API 계약 자체를 재정의하거나 다르게 변형하지만 않으면 된다.
@@ -110,18 +116,19 @@ RPi와 Backend는 오직 JSON/HTTP로만 통신하며, rpi_scanner는 generated/
 
 ```text
 generated/
-├── plan.md, acceptance_criteria.md, review_report.md, test_results.txt
+├── plan.md, acceptance_criteria.md, review_report.md, test_results.txt, secure_coding_report.md
 ├── shared/     (data)          ├── api/        (backend_api)
 ├── scanner/    (rpi_scanner)   ├── analyzer/   (analysis)
 ├── guide/      (guide)         ├── chatbot/    (chatbot)
-├── frontend/   (frontend)      └── tests/      (tester)
+├── frontend/   (frontend)      ├── tests/      (tester)
+└── secure_coding/ (secure_coding: 점검 결과 JSON, 제안 diff, baseline, Semgrep 규칙)
 ```
 
 uiux는 generated/ 바깥에 있고, frontend의 시각적 기준일 뿐 실행 대상이 아니다.
 
-최상위 파일 네 개도 각자 만드는 Agent가 정해져 있다. plan.md와
+최상위 파일 다섯 개도 각자 만드는 Agent가 정해져 있다. plan.md와
 acceptance_criteria.md는 planner가 만들고, review_report.md는 reviewer가,
-test_results.txt는 tester가 만든다. planner는 이 두 파일을 만드는 것으로
+test_results.txt는 tester가, secure_coding_report.md는 secure_coding이 만든다. planner는 이 두 파일을 만드는 것으로
 자신의 몫을 끝낸다 — 애플리케이션 소스코드는 직접 만들지 않는다.
 
 ## 7. 실행 순서
@@ -132,7 +139,7 @@ planner → data → backend_api ──────────────→ f
               rpi_scanner → analysis ──┬→ guide ──┤
                                         └→ chatbot ┘
                        ↓
-        tester → reviewer → debugger (최대 3회 반복)
+        tester → secure_coding → reviewer → debugger (최대 3회 반복)
                        ↓
                   github_backup
 ```
@@ -146,9 +153,23 @@ chatbot은 backend_api와 analysis가 준비되면 시작한다. guide가 먼저
 | Agent | 필수 선행 조건 |
 |---|---|
 | tester | 적용되는 모든 구현 Agent의 산출물 |
-| reviewer | tester의 테스트 결과 |
+| secure_coding | full 모드: tester의 테스트 결과 / changed 모드: 코드를 바꾼 작업의 종료(7-1) |
+| reviewer | tester의 테스트 결과와 secure_coding_report.md |
 | debugger | 실패한 테스트 또는 reviewer의 NEEDS_FIXES |
 | github_backup | Final Gate 통과 |
+
+### 7-1. 코드 변경 종료 루틴
+
+위 파이프라인 전체를 돌리지 않는 작은 작업(사용자 요청으로 고친 버그, UX 수정, debugger 수정 등)이라도 `generated/` 아래 Python 코드를 바꿨다면 Orchestrator는 완료를 보고하기 전에 아래 순서를 지킨다.
+
+1. 관련 테스트를 실행한다(`python -m pytest generated/tests/<관련 파일>`). 가능하면 전체 테스트도 실행한다.
+2. secure_coding을 `changed` 모드로 1회 호출한다.
+3. 사용자에게 작업 결과와 함께 secure_coding 요약(verdict, 열린 High 건수, 보고서 경로)을 전달한다.
+
+- verdict가 BLOCK이면 작업을 "완료"로 보고하지 않는다. 지적 항목을 사용자에게 보여주고, 수정할지(debugger → tester → secure_coding) 정책 결정으로 넘길지 묻는다.
+- secure_coding이 제안한 diff를 Orchestrator나 secure_coding이 그 자리에서 적용하지 않는다. 적용은 debugger가 소유 Agent 관례 안에서 한다.
+- Python 파일을 바꾸지 않은 작업(문서, `generated/frontend/`만 변경)은 2번을 생략한다. 프론트엔드는 full 모드에서 경량 검사한다.
+- 한 작업에 secure_coding 호출은 1회다. 결과를 보고 다시 고친 경우에만 다시 호출한다.
 
 ## 8. 핵심 시스템 흐름
 
@@ -201,6 +222,7 @@ stage 5단계는 발행 주체가 서로 다르다. network_check, device_discov
 7. 테스트를 통과시키려고 assertion이나 보안 검증을 약화시키는 것
 8. Reviewer와 Debugger 반복을 3회 넘기는 것
 9. uiux를 무시하고 frontend를 새로 디자인하는 것
+10. secure_coding의 BLOCK을 풀려고 사용자 승인 없이 baseline.json에 예외를 추가하거나, 보고서를 고쳐 판정을 바꾸는 것
 
 ## 11. Quality Gate
 
@@ -208,6 +230,7 @@ stage 5단계는 발행 주체가 서로 다르다. network_check, device_discov
 |---|---|---|
 | tester | 테스트 작성과 실행 | 실제로 실행하고 결과를 정직하게 기록한다. FAILED가 0이어야 한다는 건 tester 자신의 완료 조건이 아니라 13번 Final Gate의 조건이다 |
 | reviewer | 품질과 보안, 구조 검토 | review_report.md에 APPROVED 또는 NEEDS_FIXES를 남긴다 |
+| secure_coding | 코드 변경분 시큐어 코딩 점검 | secure_coding_report.md에 verdict(PASS/PASS_WITH_NOTES/BLOCK/ERROR)와 근거를 남긴다. 소스는 고치지 않는다 |
 | debugger | 지적된 범위만 국소 수정 | 수정 후 재검증 가능한 상태를 만들고, 회귀가 생기면 롤백한다 |
 
 ```bash
@@ -223,8 +246,9 @@ python -m pytest generated/tests/ -v --tb=short   # 결과는 generated/test_res
 | Action 상태 오류 | data 또는 backend_api |
 | Chatbot 오류 | chatbot 또는 backend_api |
 | UI 오류 | frontend |
+| 보안 점검 지적(secure_coding) | 지적된 파일의 소유 Agent(보고서의 소유 Agent 칸) |
 
-소유 영역을 벗어나는 큰 재작업이나 계약 변경(5번 섹션의 게이트 대상)이 필요하면 디버거가 임의로 진행하지 않고 Orchestrator에게 보고한다. 수정 후에는 debugger, tester, reviewer 순으로 다시 검증하고, 최대 3회까지 반복한다. 3회 안에 통과하지 못하면 Final Gate를 막고, Orchestrator가 원인과 영향 범위, 재설계나 계약 변경이 필요한지를 판단한다 — 자동으로 계속 반복하지 않는다.
+소유 영역을 벗어나는 큰 재작업이나 계약 변경(5번 섹션의 게이트 대상)이 필요하면 디버거가 임의로 진행하지 않고 Orchestrator에게 보고한다. 수정 후에는 debugger, tester, secure_coding(changed), reviewer 순으로 다시 검증하고, 최대 3회까지 반복한다. 3회 안에 통과하지 못하면 Final Gate를 막고, Orchestrator가 원인과 영향 범위, 재설계나 계약 변경이 필요한지를 판단한다 — 자동으로 계속 반복하지 않는다.
 
 ## 12. Checkpoint와 Rollback
 
@@ -237,9 +261,10 @@ GitHub Backup을 실행하려면 다음이 모두 갖춰져야 한다.
 - pytest 결과 FAILED가 0이다.
 - frontend의 build와 typecheck가 통과한다.
 - reviewer가 APPROVED를 남겼다.
+- secure_coding이 full 모드로 최신 변경 기준 점검을 마쳤고 verdict가 BLOCK이 아니다(열린 High/Critical 0, baseline에 승인된 예외 제외).
 - Secret과 운영 데이터가 포함되지 않았는지 확인했다.
 - 릴리스 노트와 롤백 정보, Checkpoint 기록이 정리되어 있다.
 
-최종 완료로 보려면 여기에 더해: planner 산출물이 존재하고, 12개 Agent 산출물이 모두 완료됐고, 실제 스캔이 정상 동작하고, Risk List에서 Risk Detail로 이어지는 흐름이 정상이고, Guide에서 Action Plan으로 이어지는 흐름이 정상이고, StepProgress가 저장되고, 재검사를 통한 IssueResolution 검증이 정상 동작하고, 챗봇이 문맥 격리를 지키며 정상 동작하고, frontend가 uiux 기준으로 통합돼 있어야 한다.
+최종 완료로 보려면 여기에 더해: planner 산출물이 존재하고, 13개 Agent 산출물이 모두 완료됐고, 실제 스캔이 정상 동작하고, Risk List에서 Risk Detail로 이어지는 흐름이 정상이고, Guide에서 Action Plan으로 이어지는 흐름이 정상이고, StepProgress가 저장되고, 재검사를 통한 IssueResolution 검증이 정상 동작하고, 챗봇이 문맥 격리를 지키며 정상 동작하고, frontend가 uiux 기준으로 통합돼 있어야 한다.
 
 이 조건들이 충족된 뒤에만 github_backup을 실행한다. 검증된 소스와 테스트, 문서만 push하고 시크릿과 운영 DB, 평문 백업, 민감한 로그, 캐시, 빌드 산출물은 제외한다. force push는 쓰지 않는다.
