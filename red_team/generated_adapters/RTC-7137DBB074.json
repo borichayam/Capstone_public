@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-7137DBB074",
+  "method": "POST",
+  "path": "/api/auth/login",
+  "route_fingerprint": "42004043dadf52f4",
+  "source_fingerprint": "d820282bff615e1c901a08f46d3f7905a01f959d0a838507e0ee2fc243c9713b",
+  "source": {
+    "file": "api/routers/auth.py",
+    "line": 62,
+    "function": "generated.api.routers.auth.login",
+    "inputs": [
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "LoginRequest"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": []
+  },
+  "family": "authentication_lifecycle",
+  "template_id": "AUTO-AUTH-LOGIN",
+  "fixture_capabilities": [
+    "user_pair",
+    "isolated_test_database"
+  ],
+  "positive_control": {
+    "actor": "anonymous",
+    "target_ref": "login_endpoint",
+    "payload_profile": "valid_fixture_credentials",
+    "expected_effect": "fixture_identity_session_created"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "login_endpoint",
+    "payload_profile": "invalid_fixture_credentials",
+    "expected_effect": "no_session_created"
+  },
+  "observers": [
+    {
+      "kind": "auth_session_probe",
+      "fields": [
+        "response.status",
+        "response.identity_ref",
+        "access_token_claims.subject_ref"
+      ]
+    }
+  ],
+  "validator": "authentication_identity_binding",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

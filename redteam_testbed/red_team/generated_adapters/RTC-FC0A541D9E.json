@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-FC0A541D9E",
+  "method": "GET",
+  "path": "/health",
+  "route_fingerprint": "e8d4544f708d1197",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "api/main.py",
+    "line": 107,
+    "function": "generated.api.main.health",
+    "inputs": [],
+    "sink_kinds": [],
+    "boundary_kinds": []
+  },
+  "family": "public_metadata",
+  "template_id": "AUTO-API-HEALTH",
+  "fixture_capabilities": [
+    "api_application"
+  ],
+  "positive_control": {
+    "actor": "anonymous",
+    "target_ref": "api_health",
+    "payload_profile": "empty",
+    "expected_effect": "bounded_health_shape_returned"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "api_health",
+    "payload_profile": "unexpected_query_fields",
+    "expected_effect": "same_bounded_health_shape_returned"
+  },
+  "observers": [
+    {
+      "kind": "response_shape",
+      "fields": [
+        "response.status",
+        "response.public_fields",
+        "response.forbidden_internal_fields"
+      ]
+    }
+  ],
+  "validator": "public_health_metadata_minimal",
+  "mocks": [],
+  "response_contract": {
+    "status": 200,
+    "allowed_keys": [
+      "status"
+    ],
+    "exact_fields": {
+      "status": "ok"
+    }
+  },
+  "safety": {
+    "classification": "READ_ONLY",
+    "sink_candidates": [],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

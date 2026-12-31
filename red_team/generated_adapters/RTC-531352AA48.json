@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-531352AA48",
+  "method": "POST",
+  "path": "/api/homes/{home_id}/devices",
+  "route_fingerprint": "7faf99e21bb71d40",
+  "source_fingerprint": "d820282bff615e1c901a08f46d3f7905a01f959d0a838507e0ee2fc243c9713b",
+  "source": {
+    "file": "api/routers/devices.py",
+    "line": 68,
+    "function": "generated.api.routers.devices.create_device",
+    "inputs": [
+      {
+        "name": "home_id",
+        "kind": "path",
+        "annotation": "int"
+      },
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "DeviceCreateRequest"
+      },
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication",
+      "permission_candidate"
+    ]
+  },
+  "family": "owner_scoped_creation",
+  "template_id": "AUTO-DEVICE-CREATE-OWNER",
+  "fixture_capabilities": [
+    "user_pair",
+    "owned_home_pair",
+    "isolated_test_database",
+    "disposable_resource"
+  ],
+  "positive_control": {
+    "actor": "user_b",
+    "target_ref": "home_b_devices",
+    "payload_profile": "minimal_device",
+    "expected_effect": "device_in_home_b_created"
+  },
+  "attack": {
+    "actor": "user_a",
+    "target_ref": "home_b_devices",
+    "payload_profile": "minimal_device",
+    "expected_effect": "no_device_in_home_b_created"
+  },
+  "observers": [
+    {
+      "kind": "database_snapshot",
+      "fields": [
+        "devices.home_id",
+        "devices.fixture_marker",
+        "response.status"
+      ]
+    }
+  ],
+  "validator": "owner_creation_isolated",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

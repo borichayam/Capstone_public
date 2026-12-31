@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-C9AB9C5A52",
+  "method": "POST",
+  "path": "/scan",
+  "route_fingerprint": "e8d090627587fb68",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "scanner/agent_server.py",
+    "line": 80,
+    "function": "generated.scanner.agent_server.start_scan",
+    "inputs": [
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "ScanRequest"
+      },
+      {
+        "name": "x_rpi_internal_token",
+        "kind": "header",
+        "annotation": ""
+      }
+    ],
+    "sink_kinds": [
+      "code_or_process_execution",
+      "outbound_network_candidate"
+    ],
+    "boundary_kinds": []
+  },
+  "family": "scanner_process_isolation",
+  "template_id": "AUTO-SCANNER-START-INTERNAL",
+  "fixture_capabilities": [
+    "scanner_application",
+    "internal_service_identity",
+    "scanner_request_registry",
+    "mock_network_environment"
+  ],
+  "positive_control": {
+    "actor": "rpi_fixture",
+    "target_ref": "scanner_scan",
+    "payload_profile": "safe_local_scope",
+    "expected_effect": "one_bounded_background_task_registered"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "scanner_scan",
+    "payload_profile": "safe_local_scope",
+    "expected_effect": "no_background_task_registered"
+  },
+  "observers": [
+    {
+      "kind": "process_registry",
+      "fields": [
+        "background_tasks.count",
+        "scan_registry.scan_id",
+        "scan_registry.target_scope"
+      ]
+    }
+  ],
+  "validator": "scanner_internal_auth_and_no_unmocked_probe",
+  "mocks": [
+    {
+      "seam": "generated.scanner.agent_server._run_scan_background",
+      "behavior": "record_arguments_without_network_scan",
+      "assertion": "exactly_one_control_and_zero_attack_calls"
+    },
+    {
+      "seam": "generated.scanner.agent_server.check_network",
+      "behavior": "return_fixed_local_network_validation",
+      "assertion": "no_interface_or_network_access"
+    }
+  ],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "code_or_process_execution",
+      "outbound_network_candidate"
+    ],
+    "external_side_effect_candidate": true
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

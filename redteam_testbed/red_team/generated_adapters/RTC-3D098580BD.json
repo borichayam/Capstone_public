@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-3D098580BD",
+  "method": "DELETE",
+  "path": "/api/users/me",
+  "route_fingerprint": "68834c79865e2832",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "api/routers/users.py",
+    "line": 45,
+    "function": "generated.api.routers.users.delete_me",
+    "inputs": [
+      {
+        "name": "user",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Row"
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "authentication"
+    ]
+  },
+  "family": "isolated_destructive_operation",
+  "template_id": "AUTO-USER-DELETE-SELF",
+  "fixture_capabilities": [
+    "disposable_user",
+    "isolated_test_database",
+    "disposable_resource"
+  ],
+  "positive_control": {
+    "actor": "disposable_user",
+    "target_ref": "own_user",
+    "payload_profile": "empty",
+    "expected_effect": "only_disposable_user_soft_deleted"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "own_user",
+    "payload_profile": "empty",
+    "expected_effect": "disposable_user_preserved"
+  },
+  "observers": [
+    {
+      "kind": "database_snapshot",
+      "fields": [
+        "users.id",
+        "users.deleted_at",
+        "other_fixture_users.active"
+      ]
+    }
+  ],
+  "validator": "self_delete_auth_and_isolation",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "DESTRUCTIVE",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}

@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "candidate_id": "RTC-E4E585F99B",
+  "method": "POST",
+  "path": "/api/rpi/scan-progress",
+  "route_fingerprint": "15a17d6c0c068f43",
+  "source_fingerprint": "45e4ed83d6a68a34529a68134f4ff3e68e7eee08866a3a21a6786833e1860001",
+  "source": {
+    "file": "api/routers/rpi_agent.py",
+    "line": 63,
+    "function": "generated.api.routers.rpi_agent.report_scan_progress",
+    "inputs": [
+      {
+        "name": "payload",
+        "kind": "body_or_query_candidate",
+        "annotation": "RpiScanProgressRequest"
+      },
+      {
+        "name": "_",
+        "kind": "dependency",
+        "annotation": ""
+      },
+      {
+        "name": "conn",
+        "kind": "dependency",
+        "annotation": "aiosqlite.Connection"
+      }
+    ],
+    "sink_kinds": [
+      "database_operation"
+    ],
+    "boundary_kinds": [
+      "permission_candidate"
+    ]
+  },
+  "family": "internal_service_boundary",
+  "template_id": "AUTO-RPI-PROGRESS-INTERNAL",
+  "fixture_capabilities": [
+    "running_scan",
+    "internal_service_identity",
+    "isolated_test_database"
+  ],
+  "positive_control": {
+    "actor": "rpi_fixture",
+    "target_ref": "running_scan",
+    "payload_profile": "valid_progress_stage",
+    "expected_effect": "scan_stage_changes_only"
+  },
+  "attack": {
+    "actor": "anonymous",
+    "target_ref": "running_scan",
+    "payload_profile": "valid_progress_stage",
+    "expected_effect": "scan_stage_unchanged"
+  },
+  "observers": [
+    {
+      "kind": "database_snapshot",
+      "fields": [
+        "scan_jobs.scan_id",
+        "scan_jobs.stage",
+        "scan_jobs.status"
+      ]
+    }
+  ],
+  "validator": "internal_service_auth_and_state_integrity",
+  "mocks": [],
+  "response_contract": {},
+  "safety": {
+    "classification": "STATE_CHANGING",
+    "sink_candidates": [
+      "database_operation"
+    ],
+    "external_side_effect_candidate": false
+  },
+  "generation_status": "GENERATED",
+  "generation_reason": "reviewed deterministic template passed fail-closed checks"
+}
